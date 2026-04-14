@@ -23,6 +23,8 @@ export default function FinanceManagerDashboard() {
   const [investments, setInvestments] = useState([]);
   const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
   const [finLedger, setFinLedger] = useState([]);
+  const [fundRequests, setFundRequests] = useState([]);
+  const [cashHolders, setCashHolders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddInvestment, setShowAddInvestment] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -42,7 +44,10 @@ export default function FinanceManagerDashboard() {
       ]);
       setStats(s.data.stats); setExpenses(e.data.expenses); setPayroll(p.data.payroll); setInvestments(i.data.investments);
       try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
-        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); } catch(e2) { console.error(e2); }
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions);
+        try { const [fr, ch] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`)]);
+          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); } catch {}
+      } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,7 +86,7 @@ export default function FinanceManagerDashboard() {
         </div>
         <Tabs defaultValue="expenses" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
-            {[{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"investments",l:"Investments"},{v:"budget",l:"Budget"}].map(t=>(
+            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"investments",l:"Investments"},{v:"budget",l:"Budget"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -89,6 +94,22 @@ export default function FinanceManagerDashboard() {
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Debited From","Status","Action"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id}><td className="p-3 text-xs">{e.created_at?.slice(0,10)}</td><td className="p-3 text-sm font-medium">{e.title}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{e.category}</Badge></td><td className="p-3 font-semibold">Rs.{e.amount}</td><td className="p-3 text-xs">{e.created_by_name}</td><td className="p-3">{e.proof_path?<Button size="sm" variant="ghost" className="text-xs text-[#3B5249] h-7" onClick={()=>{setProofPath(e.proof_path);setShowProof(true);}}><Image className="w-3 h-3 mr-1"/>View</Button>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-3"><Badge variant="outline" className="text-[9px] capitalize">{e.debit_from||"-"}</Badge></td><td className="p-3"><Badge className={`text-[9px] ${e.status==="approved"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-3">{e.status==="pending"&&<div className="flex gap-1"><Select onValueChange={(v)=>approveExpense(e.id,"approved",v)}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue placeholder="Approve"/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select><Button size="sm" variant="outline" className="rounded-full text-xs h-6" onClick={()=>approveExpense(e.id,"rejected","bank")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
           </div></TabsContent>
+
+          {/* FUND REQUESTS */}
+          <TabsContent value="funds" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Fund Requests</h3>
+            {fundRequests.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No fund requests</p>:
+            <div className="space-y-2">{fundRequests.map(f=>(<div key={f.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2"><div><p className="font-medium text-sm">Rs.{f.amount} - {f.category}</p><p className="text-xs text-[#59615D]">{f.requested_by_name} ({f.requested_by_role?.replace(/_/g," ")}) | {f.reason}</p></div><div className="flex gap-2 items-center"><Badge className={`text-[9px] ${f.status==="approved"?"bg-green-100 text-green-800":f.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{f.status}</Badge>{f.status==="pending"&&<Select onValueChange={async(v)=>{try{await axios.put(`${API}/fund-requests/${f.id}/approve`,{status:"approved",debit_from:v});toast.success(`Approved from ${v}`);fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-7 w-28 text-[10px] rounded-full"><SelectValue placeholder="Approve from"/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select>}</div></div>))}</div>}
+          </div></TabsContent>
+
+          {/* CASH HOLDERS */}
+          <TabsContent value="cashholders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Cash Held by Employees</h3>
+            {cashHolders.filter(h=>h.amount>0).length===0?<p className="text-center py-6 text-[#59615D] text-sm">No cash held by employees</p>:
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{cashHolders.filter(h=>h.amount>0).map(h=>(<div key={h.user_id} className="border border-[#E5E3DB] rounded-xl p-4"><p className="font-heading font-medium">{h.user_name}</p><p className="font-heading text-xl font-bold text-[#A66E4E] mt-1">Rs.{h.amount}</p><p className="text-[10px] text-[#59615D]">Updated: {h.updated_at?.slice(0,10)}</p></div>))}</div>}
+            <div className="mt-4 bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Total Cash with Employees</p><p className="font-heading text-lg font-bold text-[#A66E4E]">Rs.{cashHolders.reduce((s,h)=>s+(h.amount>0?h.amount:0),0)}</p></div>
+          </div></TabsContent>
+
           <TabsContent value="payroll" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Payroll</h3></div>
             {payroll.length===0?<div className="p-10 text-center text-[#59615D]">No payroll records</div>:
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Month","Basic","Bonus","Deductions","Commission","Net","Status","Action"].map(h=><th key={h} className="text-left p-3 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>

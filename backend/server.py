@@ -334,6 +334,7 @@ async def create_lead(data: dict, background_tasks: BackgroundTasks, current_use
         "remarks": data.get("remarks", ""), "customer_remarks": "",
         "urgency": data.get("urgency", "medium"),
         "next_follow_up_date": data.get("next_follow_up_date", ""),
+        "next_follow_up_time": data.get("next_follow_up_time", ""),
         "next_relationship_date": "", "next_repeat_order_date": "",
         "last_order_date": "", "call_logs": [],
         "created_by": current_user['id'],
@@ -366,6 +367,19 @@ async def update_lead(lead_id: str, data: dict, current_user: dict = Depends(get
         await db.telecallers.update_one({"id": current_user['id']}, {"$inc": {"total_calls": 1}})
         if data.get("status") == "interested":
             await db.telecallers.update_one({"id": current_user['id']}, {"$inc": {"conversions": 1}})
+    # Send follow-up email notification if time is set
+    if data.get("next_follow_up_date") and data.get("next_follow_up_time") and SMTP_EMAIL and SMTP_PASSWORD:
+        try:
+            user_email = current_user.get('email','')
+            lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+            msg = MIMEMultipart()
+            msg['Subject'] = f"Follow-up Reminder: {lead.get('name','')}"
+            msg['From'] = SMTP_EMAIL; msg['To'] = user_email
+            body = f"Reminder: Follow up with {lead.get('name','')} ({lead.get('phone_number','')}) on {data['next_follow_up_date']} at {data['next_follow_up_time']}.\n\nNotes: {data.get('remarks','')}"
+            msg.attach(MIMEText(body, 'plain'))
+            with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
+                s.login(SMTP_EMAIL, SMTP_PASSWORD); s.send_message(msg)
+        except Exception as e: logger.error(f"Follow-up email failed: {e}")
     lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
     return {"lead": lead, "message": "Lead updated"}
 
@@ -563,7 +577,46 @@ async def get_sales_managers(current_user: dict = Depends(get_current_user)):
 @api_router.get("/agents")
 async def get_agents(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['district_manager','admin','sales_manager']: raise HTTPException(status_code=403)
-    return {"agents": await db.agents.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+    agents = await db.agents.find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+    today = date.today().isoformat()
+    week_ago = (date.today() - timedelta(days=7)).isoformat()
+    for a in agents:
+        orders = await db.orders.find({"created_by": a['id']}, {"_id": 0}).to_list(500)
+        a['total_orders'] = len([o for o in orders if o.get('status') in ['confirmed','shipped','delivered']])
+        a['total_sales_amount'] = sum(o.get('total_amount',0) for o in orders if o.get('status') in ['confirmed','shipped','delivered'])
+        a['sales_today'] = sum(o.get('total_amount',0) for o in orders if o.get('created_at','')[:10]==today and o.get('status') in ['confirmed','shipped','delivered'])
+        a['sales_7days'] = sum(o.get('total_amount',0) for o in orders if o.get('created_at','')[:10]>=week_ago and o.get('status') in ['confirmed','shipped','delivered'])
+        comms = await db.commissions.find({"user_id": a['id']}, {"_id": 0}).to_list(100)
+        a['commission_total'] = round(sum(c.get('commission_amount',0) for c in comms), 2)
+        a['commission_pending'] = round(sum(c.get('commission_amount',0) for c in comms if c['status']=='pending'), 2)
+        call_logs = await db.agent_call_logs.find({"agent_id": a['id']}, {"_id": 0}).sort("created_at", -1).to_list(10)
+        a['call_logs'] = call_logs
+    return {"agents": agents}
+
+# ==================== AGENT CALL LOGS (DM → Agent calls) ====================
+@api_router.post("/agents/{aid}/call-log")
+async def log_agent_call(aid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['district_manager','admin','sales_manager']: raise HTTPException(status_code=403)
+    log = {"id": f"acl-{uuid.uuid4().hex[:8]}", "agent_id": aid,
+           "caller_id": current_user['id'], "caller_name": current_user.get('name',''),
+           "details": data.get("details",""), "call_date": datetime.now(timezone.utc).isoformat()[:10],
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.agent_call_logs.insert_one(log); log.pop("_id", None)
+    return {"call_log": log}
+
+@api_router.get("/agents/{aid}/call-logs")
+async def get_agent_call_logs(aid: str, current_user: dict = Depends(get_current_user)):
+    return {"call_logs": await db.agent_call_logs.find({"agent_id": aid}, {"_id": 0}).sort("created_at", -1).to_list(50)}
+
+# ==================== CUSTOMER HISTORY (Lead Detail) ====================
+@api_router.get("/leads/{lead_id}/history")
+async def get_lead_history(lead_id: str, current_user: dict = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead: raise HTTPException(status_code=404)
+    orders = await db.orders.find({"lead_id": lead_id}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return {"lead": lead, "orders": orders, "call_logs": lead.get("call_logs", [])}
+
+# ==================== FUND REQUEST → EXPENSE AUTO ====================
 
 @api_router.get("/hr-managers")
 async def get_hr_managers(current_user: dict = Depends(get_current_user)):
@@ -628,7 +681,7 @@ def _create_user_factory(coll_name, id_prefix, default_pw, extra_fields=None):
     return create_user
 
 api_router.add_api_route("/telecallers", _create_user_factory("telecallers","tc","tc123",{"status":"active","commission_earned":0,"total_calls":0,"conversions":0,"language":""}), methods=["POST"])
-api_router.add_api_route("/agents", _create_user_factory("agents","agent","agent123",{"district":"","area":"","region_id":"","status":"active","inventory":{},"commission_earned":0,"total_sales":0}), methods=["POST"])
+api_router.add_api_route("/agents", _create_user_factory("agents","agent","agent123",{"district":"","area":"","region_id":"","phone":"","status":"active","inventory":{},"commission_earned":0,"total_sales":0}), methods=["POST"])
 api_router.add_api_route("/managers", _create_user_factory("managers","mgr","mgr123",{"region_id":"","commission_earned":0,"assigned_districts":[]}), methods=["POST"])
 api_router.add_api_route("/sales-managers", _create_user_factory("sales_managers","sm","sm123",{"commission_earned":0}), methods=["POST"])
 api_router.add_api_route("/finance-managers", _create_user_factory("finance_managers","fin","fin123",{}), methods=["POST"])
@@ -687,12 +740,20 @@ async def get_fund_requests(current_user: dict = Depends(get_current_user)):
 
 @api_router.put("/fund-requests/{frid}/approve")
 async def approve_fund_request(frid: str, data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','district_manager','sales_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','district_manager','sales_manager','finance_manager']: raise HTTPException(status_code=403)
     debit_from = data.get("debit_from", "bank")
-    await db.fund_requests.update_one({"id": frid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id'], "debit_from": debit_from, "updated_at": datetime.now(timezone.utc).isoformat()}})
-    if data.get("status") == "approved":
+    status = data.get("status","approved")
+    await db.fund_requests.update_one({"id": frid}, {"$set": {"status": status, "approved_by": current_user['id'], "debit_from": debit_from, "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if status == "approved":
         fr = await db.fund_requests.find_one({"id": frid}, {"_id": 0})
         if fr:
+            # Auto-add to expenses sheet
+            exp = {"id": f"exp-{uuid.uuid4().hex[:8]}", "title": f"Fund: {fr.get('reason','')}", "amount": fr['amount'],
+                   "category": fr.get('category','general'), "description": f"Auto from fund request by {fr.get('requested_by_name','')}",
+                   "status": "approved", "debit_from": debit_from, "proof_path": "",
+                   "created_by": fr.get('requested_by',''), "created_by_name": fr.get('requested_by_name',''),
+                   "approved_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
+            await db.expenses.insert_one(exp)
             await record_transaction("debit", "fund_disbursement", fr['amount'], f"Fund to {fr.get('requested_by_name','')} - {fr.get('reason','')}", reference_id=frid, method=debit_from, created_by=current_user['id'])
     return {"message": "Fund request updated"}
 
@@ -728,11 +789,34 @@ async def approve_expense(eid: str, data: dict, current_user: dict = Depends(get
     return {"message": "Expense updated"}
 
 DELETE_PASSWORD = "XYCDF6F@123"
+wrong_password_attempts = {}
+
+async def check_delete_password(password, current_user):
+    """Check password with 2-attempt lockout + email notification"""
+    uid = current_user['id']
+    if password == DELETE_PASSWORD:
+        wrong_password_attempts.pop(uid, None)
+        return True
+    wrong_password_attempts[uid] = wrong_password_attempts.get(uid, 0) + 1
+    if wrong_password_attempts[uid] >= 2:
+        # Send alert email
+        try:
+            msg = MIMEMultipart()
+            msg['Subject'] = f"SECURITY ALERT: Wrong delete password by {current_user.get('name','')}"
+            msg['From'] = SMTP_EMAIL; msg['To'] = "admin@celestaglow.com"
+            body = f"User {current_user.get('name','')} ({current_user.get('email','')}) entered wrong delete password {wrong_password_attempts[uid]} times.\n\nTime: {datetime.now(timezone.utc).isoformat()}"
+            msg.attach(MIMEText(body, 'plain'))
+            if SMTP_EMAIL and SMTP_PASSWORD:
+                with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
+                    s.login(SMTP_EMAIL, SMTP_PASSWORD); s.send_message(msg)
+        except Exception as e: logger.error(f"Alert email failed: {e}")
+        wrong_password_attempts[uid] = 0
+    raise HTTPException(status_code=403, detail=f"Wrong password ({wrong_password_attempts.get(uid,0)} attempt{'s' if wrong_password_attempts.get(uid,0)!=1 else ''})")
 
 @api_router.delete("/expenses/{eid}")
 async def delete_expense(eid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin': raise HTTPException(status_code=403)
-    if data.get("password") != DELETE_PASSWORD: raise HTTPException(status_code=403, detail="Wrong password")
+    await check_delete_password(data.get("password",""), current_user)
     exp = await db.expenses.find_one({"id": eid}, {"_id": 0})
     if not exp: raise HTTPException(status_code=404)
     if exp.get("status") == "approved":
@@ -864,7 +948,7 @@ async def get_investments(current_user: dict = Depends(get_current_user)):
 @api_router.delete("/investments/{iid}")
 async def delete_investment(iid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin': raise HTTPException(status_code=403)
-    if data.get("password") != DELETE_PASSWORD: raise HTTPException(status_code=403, detail="Wrong password")
+    await check_delete_password(data.get("password",""), current_user)
     inv = await db.investments.find_one({"id": iid}, {"_id": 0})
     if not inv: raise HTTPException(status_code=404)
     await record_transaction("debit", "investment_reversal", inv['amount'], f"Reversed investment: {inv['title']}", reference_id=iid, method="bank", created_by=current_user['id'])
@@ -1522,6 +1606,42 @@ async def get_finance_balance(current_user: dict = Depends(get_current_user)):
 async def get_finance_ledger(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     return {"transactions": await db.finance_ledger.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.delete("/finance/transaction/{tid}")
+async def delete_transaction(tid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    await check_delete_password(data.get("password",""), current_user)
+    txn = await db.finance_ledger.find_one({"id": tid}, {"_id": 0})
+    if not txn: raise HTTPException(status_code=404)
+    # Reverse the balance effect
+    if txn['type'] == 'credit':
+        if txn['method'] == 'cash': await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": -txn['amount']}})
+        else: await db.finance_balance.update_one({"id": "main"}, {"$inc": {"bank": -txn['amount']}})
+    elif txn['type'] == 'debit':
+        if txn['method'] == 'cash': await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": txn['amount']}})
+        else: await db.finance_balance.update_one({"id": "main"}, {"$inc": {"bank": txn['amount']}})
+    await db.finance_ledger.delete_one({"id": tid})
+    return {"message": "Transaction deleted and balance reversed"}
+
+# ==================== INSTRUCTIONS SYSTEM ====================
+@api_router.post("/instructions")
+async def create_instruction(data: dict, current_user: dict = Depends(get_current_user)):
+    instr = {"id": f"instr-{uuid.uuid4().hex[:8]}", "title": data.get("title",""),
+             "content": data.get("content",""), "target_role": data.get("target_role","all"),
+             "target_user_id": data.get("target_user_id",""),
+             "priority": data.get("priority","normal"),
+             "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+             "created_at": datetime.now(timezone.utc).isoformat(), "read_by": []}
+    await db.instructions.insert_one(instr); instr.pop("_id",None)
+    return {"instruction": instr}
+
+@api_router.get("/instructions")
+async def get_instructions(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] in ['admin','sales_manager','district_manager']:
+        instrs = await db.instructions.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    else:
+        instrs = await db.instructions.find({"$or": [{"target_role": {"$in": [current_user['role'], "all"]}}, {"target_user_id": current_user['id']}]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"instructions": instrs}
 
 @api_router.post("/finance/reset")
 async def reset_finance(data: dict, current_user: dict = Depends(get_current_user)):

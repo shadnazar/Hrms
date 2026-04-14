@@ -44,6 +44,9 @@ export default function AdminCRMPanel() {
   const [regions, setRegions] = useState([]);
   const [products, setProducts] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [instructions, setInstructions] = useState([]);
+  const [showInstruction, setShowInstruction] = useState(false);
+  const [instrForm, setInstrForm] = useState({title:"",content:"",target_role:"all",priority:"normal"});
   const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
   const [finLedger, setFinLedger] = useState([]);
   const [cashHolders, setCashHolders] = useState([]);
@@ -97,6 +100,7 @@ export default function AdminCRMPanel() {
       setFundRequests(r[4].data.fund_requests);setExpenses(r[5].data.expenses);setPayroll(r[6].data.payroll);
       setInvestments(r[7].data.investments);setHrTeam(r[8].data.hr_team);setContent(r[9].data.content);
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
+      try { const instr = await axios.get(`${API}/instructions`); setInstructions(instr.data.instructions); } catch {}
       // Fetch finance data
       try { const [fb, fl, cs, sc, ch] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`), axios.get(`${API}/finance/cash-holders`)]);
         setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders);
@@ -209,7 +213,7 @@ export default function AdminCRMPanel() {
 
         <Tabs defaultValue="users" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"commissions",l:"Commission"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
+            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"commissions",l:"Commission"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"instructions",l:"Instructions"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-2.5 py-1.5" data-testid={`admin-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -362,6 +366,7 @@ export default function AdminCRMPanel() {
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-heading text-lg font-medium">Cash & Bank Balance</h3>
               <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter admin delete password to reset ALL finance:");if(!pw)return;try{await axios.post(`${API}/finance/reset`,{password:pw});toast.success("Finance reset to zero");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="reset-finance-btn">Reset</Button>
                 <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>setShowFinTransfer(true)} data-testid="transfer-btn">Transfer</Button>
                 <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowFinTxn(true)} data-testid="add-txn-btn"><Plus className="w-3 h-3 mr-1"/>Add Entry</Button>
               </div>
@@ -390,7 +395,10 @@ export default function AdminCRMPanel() {
                   <p className="text-xs text-[#59615D] mt-1">{t.description}</p>
                   <p className="text-[10px] text-[#59615D]">{t.created_at?.slice(0,16).replace("T"," ")}</p>
                 </div>
-                <p className={`font-heading font-semibold ${t.type==="credit"?"text-[#6B8E6B]":"text-[#B75D69]"}`}>{t.type==="credit"?"+":t.type==="debit"?"-":""}Rs.{t.amount}</p>
+                <div className="flex items-center gap-2">
+                  <p className={`font-heading font-semibold ${t.type==="credit"?"text-[#6B8E6B]":"text-[#B75D69]"}`}>{t.type==="credit"?"+":t.type==="debit"?"-":""}Rs.{t.amount}</p>
+                  <Button size="sm" variant="ghost" className="h-5 w-5 p-0 text-red-300 hover:text-red-500" onClick={async()=>{const pw=prompt("Delete password:");if(!pw)return;try{await axios.delete(`${API}/finance/transaction/${t.id}`,{data:{password:pw}});toast.success("Deleted & reversed");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}}><X className="w-3 h-3"/></Button>
+                </div>
               </div>
             ))}</div>}
           </div></TabsContent>
@@ -455,6 +463,14 @@ export default function AdminCRMPanel() {
             {payroll.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No payroll records</p>:
             <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Period","Days","Basic","Bonus","Deductions","Commission","Net Salary","Status","Action"].map(h=><th key={h} className="text-left p-2 text-[10px] uppercase text-[#59615D] whitespace-nowrap">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-2 text-sm">{p.user_name}</td><td className="p-2"><Badge variant="outline" className="text-[9px]">{p.user_role?.replace(/_/g," ")}</Badge></td><td className="p-2 text-xs">{p.month}/{p.year}</td><td className="p-2 text-xs">{p.working_days||"-"}/{p.total_working_days||30}</td><td className="p-2">Rs.{p.basic_salary}</td><td className="p-2 text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-2 text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-2">Rs.{p.commission}</td><td className="p-2 font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-2"><Badge className={`text-[9px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-2">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table></div>}
+          </div></TabsContent>
+
+
+          {/* INSTRUCTIONS TAB */}
+          <TabsContent value="instructions"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Instructions & Broadcasts</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowInstruction(true)} data-testid="add-instruction-btn"><Plus className="w-3 h-3 mr-1"/>New Instruction</Button></div>
+            {instructions.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No instructions</p>:
+            <div className="space-y-2">{instructions.map(i=>(<div key={i.id} className="border border-[#E5E3DB] rounded-xl p-4"><div className="flex justify-between items-start"><div><p className="font-heading font-medium">{i.title}</p><p className="text-sm text-[#59615D] mt-1 whitespace-pre-wrap">{i.content}</p></div><div className="flex gap-1"><Badge variant="outline" className="text-[9px] capitalize">{i.target_role==="all"?"All Staff":i.target_role?.replace(/_/g," ")}</Badge><Badge className={`text-[9px] ${i.priority==="high"?"bg-red-100 text-red-800":i.priority==="urgent"?"bg-red-200 text-red-900":"bg-gray-100 text-gray-700"}`}>{i.priority}</Badge></div></div><p className="text-[10px] text-[#59615D] mt-2">By {i.created_by_name} | {i.created_at?.slice(0,10)}</p></div>))}</div>}
           </div></TabsContent>
 
           {/* HR TAB */}
@@ -645,6 +661,15 @@ export default function AdminCRMPanel() {
           <Button onClick={async()=>{try{await axios.put(`${API}/config/commission-rates`,{rates:rateForm});toast.success("Commission rates updated!");setShowRateEditor(false);fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="save-rates-btn">Save Rates</Button>
         </div>
       </DialogContent></Dialog>
+
+      {/* INSTRUCTION DIALOG */}
+      <Dialog open={showInstruction} onOpenChange={setShowInstruction}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Create Instruction</DialogTitle></DialogHeader><div className="space-y-3">
+        <div><Label className="text-xs font-medium">Title</Label><Input value={instrForm.title} onChange={e=>setInstrForm(f=>({...f,title:e.target.value}))} placeholder="Instruction title" className="rounded-xl"/></div>
+        <div><Label className="text-xs font-medium">Content / Message</Label><Textarea value={instrForm.content} onChange={e=>setInstrForm(f=>({...f,content:e.target.value}))} placeholder="Write instruction details..." className="rounded-xl min-h-[100px]"/></div>
+        <div><Label className="text-xs font-medium">Target Role</Label><Select value={instrForm.target_role} onValueChange={v=>setInstrForm(f=>({...f,target_role:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All Staff</SelectItem><SelectItem value="telecaller">Telecallers</SelectItem><SelectItem value="agent">Agents</SelectItem><SelectItem value="district_manager">District Managers</SelectItem><SelectItem value="sales_manager">Sales Managers</SelectItem><SelectItem value="finance_manager">Finance Manager</SelectItem><SelectItem value="hr_manager">HR Manager</SelectItem><SelectItem value="inhouse_telecaller">In-House Telecallers</SelectItem><SelectItem value="content_strategist">Content Strategists</SelectItem><SelectItem value="videographer">Videographers</SelectItem><SelectItem value="editor">Editors</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Priority</Label><Select value={instrForm.priority} onValueChange={v=>setInstrForm(f=>({...f,priority:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="normal">Normal</SelectItem><SelectItem value="high">High</SelectItem><SelectItem value="urgent">Urgent</SelectItem></SelectContent></Select></div>
+        <Button onClick={async()=>{if(!instrForm.title)return toast.error("Title required");try{await axios.post(`${API}/instructions`,instrForm);toast.success("Instruction sent!");setShowInstruction(false);setInstrForm({title:"",content:"",target_role:"all",priority:"normal"});fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Send Instruction</Button>
+      </div></DialogContent></Dialog>
     </div>
   );
 }

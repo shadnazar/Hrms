@@ -37,7 +37,7 @@ export default function TelecallerDashboard() {
   const [customerOrders, setCustomerOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [leadForm, setLeadForm] = useState({ phone_number: "", name: "", source: "manual", product_interest: "general", remarks: "" });
-  const [callForm, setCallForm] = useState({ status: "", customer_remarks: "", next_follow_up_date: "" });
+  const [callForm, setCallForm] = useState({ status: "", customer_remarks: "", next_follow_up_date: "", next_follow_up_time: "" });
   const [orderForm, setOrderForm] = useState({ customer_name: "", customer_phone: "", customer_address: "", items: [], payment_type: "cod" });
   const [aiMessage, setAiMessage] = useState("");
   const [aiResult, setAiResult] = useState(null);
@@ -62,7 +62,7 @@ export default function TelecallerDashboard() {
 
   const today = new Date().toISOString().split("T")[0];
   const filteredLeads = leads.filter(l => {
-    if (tab === "today") return l.status === "new" || l.next_follow_up_date === today;
+    if (tab === "today") return l.status === "new" || l.next_follow_up_date === today || l.next_relationship_date === today || l.next_repeat_order_date === today || (l.status === "not_interested" && l.next_follow_up_date && l.next_follow_up_date <= today);
     if (tab === "repeat") return l.next_repeat_order_date === today;
     if (tab === "relationship") return l.next_relationship_date === today;
     if (tab === "interested") return l.status === "interested";
@@ -77,7 +77,7 @@ export default function TelecallerDashboard() {
   };
   const handleCallLog = async () => {
     if (!callForm.status) return toast.error("Select status");
-    try { await axios.put(`${API}/leads/${selectedLead.id}`, { status: callForm.status, customer_remarks: callForm.customer_remarks, next_follow_up_date: callForm.next_follow_up_date, call_log: { status: callForm.status, remarks: callForm.customer_remarks } }); toast.success("Logged!"); setShowCallLog(false); fetchData(); }
+    try { await axios.put(`${API}/leads/${selectedLead.id}`, { status: callForm.status, customer_remarks: callForm.customer_remarks, next_follow_up_date: callForm.next_follow_up_date, next_follow_up_time: callForm.next_follow_up_time, call_log: { status: callForm.status, remarks: callForm.customer_remarks } }); toast.success("Logged!"); setShowCallLog(false); fetchData(); }
     catch (err) { toast.error("Failed"); }
   };
   const handleCreateOrder = async () => {
@@ -177,7 +177,7 @@ export default function TelecallerDashboard() {
                 </div>
                 {lead.remarks && <p className="text-xs text-[#59615D] mb-3 line-clamp-2">{lead.remarks}</p>}
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="rounded-full text-xs border-[#E5E3DB]" onClick={() => { setSelectedLead(lead); setCallForm({ status: lead.status, customer_remarks: "", next_follow_up_date: "" }); setShowCallLog(true); }} data-testid={`log-call-${lead.id}`}><PhoneCall className="w-3 h-3 mr-1" />Log Call</Button>
+                  <Button size="sm" variant="outline" className="rounded-full text-xs border-[#E5E3DB]" onClick={() => { setSelectedLead(lead); setCallForm({ status: lead.status, customer_remarks: "", next_follow_up_date: "", next_follow_up_time: "" }); setShowCallLog(true); }} data-testid={`log-call-${lead.id}`}><PhoneCall className="w-3 h-3 mr-1" />Log Call</Button>
                   {(lead.status === "interested" || lead.status === "converted") && (
                     <Button size="sm" className="rounded-full text-xs bg-[#3B5249] hover:bg-[#4F6B60] text-white" onClick={() => { setSelectedLead(lead); setOrderForm({ customer_name: lead.name, customer_phone: lead.phone_number, customer_address: "", items: [], payment_type: "cod" }); setShowOrder(true); }} data-testid={`create-order-${lead.id}`}><IndianRupee className="w-3 h-3 mr-1" />Order</Button>
                   )}
@@ -210,6 +210,8 @@ export default function TelecallerDashboard() {
             <div><Label className="text-xs">Status</Label><Select value={callForm.status} onValueChange={v => setCallForm(f => ({ ...f, status: v }))}><SelectTrigger className="rounded-xl" data-testid="call-status-select"><SelectValue placeholder="Select" /></SelectTrigger><SelectContent><SelectItem value="interested">Interested</SelectItem><SelectItem value="not_interested">Not Interested</SelectItem><SelectItem value="follow_up">Follow Up</SelectItem><SelectItem value="new">No Answer</SelectItem></SelectContent></Select></div>
             <div><Label className="text-xs">Remarks</Label><Textarea value={callForm.customer_remarks} onChange={e => setCallForm(f => ({ ...f, customer_remarks: e.target.value }))} className="rounded-xl" data-testid="call-remarks-input" /></div>
             <div><Label className="text-xs">Next Follow-up</Label><Input type="date" value={callForm.next_follow_up_date} onChange={e => setCallForm(f => ({ ...f, next_follow_up_date: e.target.value }))} className="rounded-xl" data-testid="call-followup-input" /></div>
+            <div><Label className="text-xs">Follow-up Time</Label><Input type="time" value={callForm.next_follow_up_time} onChange={e => setCallForm(f => ({ ...f, next_follow_up_time: e.target.value }))} className="rounded-xl" data-testid="call-followup-time" /></div>
+            {callForm.status === "not_interested" && <div className="bg-yellow-50 rounded-xl p-3 text-xs text-yellow-800 border border-yellow-200"><b>Don't give up!</b> Every "no" brings you closer to a "yes". Try a different angle next time — offer a free sample, share a customer success story, or call back in 3-7 days.</div>}
             <Button onClick={handleCallLog} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-call-log-btn">Save</Button>
           </div>
         </DialogContent></Dialog>
