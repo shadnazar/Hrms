@@ -227,6 +227,24 @@ async def reset_password(data: dict):
 async def get_me(current_user: dict = Depends(get_current_user)):
     return {"user": current_user}
 
+@api_router.post("/admin/proxy-login/{user_id}")
+async def proxy_login(user_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403, detail="Admin only")
+    for coll_name, role in AUTH_COLLECTIONS.items():
+        user = await db[coll_name].find_one({"id": user_id}, {"_id": 0})
+        if user:
+            token = create_token(user["id"], user["email"], role)
+            ud = {k: v for k, v in user.items() if k != "password_hash"}
+            ud["role"] = role
+            route = {
+                "admin":"/dashboard","sales_manager":"/sales-manager","district_manager":"/manager",
+                "telecaller":"/telecaller","agent":"/agent","finance_manager":"/finance",
+                "hr_manager":"/hr-manager","social_media_manager":"/social-media",
+                "inhouse_telecaller":"/influencer-outreach","content_strategist":"/content-strategist"
+            }.get(role, "/login")
+            return {"token": token, "user": ud, "route": route}
+    raise HTTPException(status_code=404, detail="User not found")
+
 # ==================== PROFILE ====================
 @api_router.get("/profile")
 async def get_profile(current_user: dict = Depends(get_current_user)):

@@ -67,6 +67,27 @@ export default function ManagerDashboard() {
   const saveLocalities = async () => { if (!selectedRegion || genLocalities.length === 0) return; try { await axios.put(`${API}/regions/${selectedRegion.id}`, {localities: genLocalities}); toast.success("Localities saved!"); setShowGenLocalities(false); fetchData(); } catch { toast.error("Failed"); } };
   const updateAgent = async (agentId, data) => { try { await axios.put(`${API}/users/${agentId}/update`, data); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
 
+  const [editLocality, setEditLocality] = useState({ regionId: "", index: -1, value: "" });
+  const updateLocality = async (regionId, localities) => {
+    try { await axios.put(`${API}/regions/${regionId}`, { localities }); toast.success("Localities updated"); fetchData(); } catch { toast.error("Failed"); }
+  };
+  const removeLocality = async (regionId, index) => {
+    const r = regions.find(x => x.id === regionId);
+    if (!r) return;
+    const newLocs = [...(r.localities || [])];
+    newLocs.splice(index, 1);
+    await updateLocality(regionId, newLocs);
+  };
+  const saveLocalityEdit = async () => {
+    if (!editLocality.regionId || editLocality.index < 0) return;
+    const r = regions.find(x => x.id === editLocality.regionId);
+    if (!r) return;
+    const newLocs = [...(r.localities || [])];
+    newLocs[editLocality.index] = editLocality.value;
+    await updateLocality(editLocality.regionId, newLocs);
+    setEditLocality({ regionId: "", index: -1, value: "" });
+  };
+
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
   const pendingOrders = orders.filter(o => o.status === "pending");
@@ -100,9 +121,13 @@ export default function ManagerDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{agents.map(a=>(<div key={a.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`agent-${a.id}`}><p className="font-heading font-medium">{a.name}</p><p className="text-xs text-[#59615D]">{a.email}</p><p className="text-xs text-[#A66E4E] mt-1"><MapPin className="w-3 h-3 inline mr-1"/>{a.area}, {a.district}</p><p className="text-xs mt-1">Sales: Rs.{a.total_sales||0} | Commission: Rs.{a.commission_earned||0}</p></div>))}</div>
           </div></TabsContent>
           <TabsContent value="regions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Regions</h3><div className="flex gap-2"><Button size="sm" className="rounded-full bg-[#A66E4E] text-white" onClick={()=>setShowGenLocalities(true)} data-testid="gen-localities-btn"><Sparkles className="w-4 h-4 mr-1"/>AI Localities</Button><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddRegion(true)} data-testid="add-region-btn"><Plus className="w-4 h-4 mr-1"/>Add Region</Button></div></div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{regions.map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`region-${r.id}`}><div className="flex items-center gap-2 mb-2"><MapPin className="w-4 h-4 text-[#A66E4E]"/><p className="font-heading font-medium">{r.name}</p></div><p className="text-sm text-[#59615D]">{r.district}, {r.state} - {r.pincode}</p><div className="flex flex-wrap gap-1 mt-2">{r.areas?.map((a,i)=><Badge key={i} variant="outline" className="text-[10px]">{a}</Badge>)}</div>{r.localities?.length>0&&<div className="mt-2"><p className="text-xs font-medium text-[#59615D]">Localities ({r.localities.length}):</p><div className="flex flex-wrap gap-1 mt-1">{r.localities.map((l,i)=><Badge key={i} className="bg-[#F9F8F6] text-[#2C3531] text-[10px]">{l}</Badge>)}</div></div>}</div>))}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{regions.map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`region-${r.id}`}><div className="flex items-center gap-2 mb-2"><MapPin className="w-4 h-4 text-[#A66E4E]"/><p className="font-heading font-medium">{r.name}</p></div><p className="text-sm text-[#59615D]">{r.district}, {r.state} - {r.pincode}</p><div className="flex flex-wrap gap-1 mt-2">{r.areas?.map((a,i)=><Badge key={i} variant="outline" className="text-[10px]">{a}</Badge>)}</div>{r.localities?.length>0&&<div className="mt-2"><p className="text-xs font-medium text-[#59615D]">Localities ({r.localities.length}):</p><div className="flex flex-wrap gap-1 mt-1">{r.localities.map((l,i)=>(
+              editLocality.regionId===r.id && editLocality.index===i
+              ? <div key={i} className="flex gap-1 items-center"><Input value={editLocality.value} onChange={e=>setEditLocality(p=>({...p,value:e.target.value}))} className="h-6 text-xs rounded-lg w-28 px-2"/><Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={saveLocalityEdit}><Check className="w-3 h-3 text-[#6B8E6B]"/></Button><Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={()=>setEditLocality({regionId:"",index:-1,value:""})}><X className="w-3 h-3 text-red-400"/></Button></div>
+              : <Badge key={i} className="bg-[#F9F8F6] text-[#2C3531] text-[10px] cursor-pointer hover:bg-[#E5E3DB]" onClick={()=>setEditLocality({regionId:r.id,index:i,value:l})}>{l} <X className="w-2.5 h-2.5 ml-1 opacity-50 hover:opacity-100" onClick={(e)=>{e.stopPropagation();removeLocality(r.id,i);}}/></Badge>
+            ))}</div></div>}</div>))}</div>
           </div></TabsContent>
-          <TabsContent value="products" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Products</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddProduct(true)} data-testid="add-product-btn"><Plus className="w-4 h-4 mr-1"/>Add</Button></div>
+          <TabsContent value="products" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Product Catalog</h3><p className="text-xs text-[#59615D]">Managed from Admin Panel</p></div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{products.map(p=>(<div key={p.id} className="border border-[#E5E3DB] rounded-xl p-4"><div className="flex justify-between"><div><p className="font-medium">{p.name}</p><Badge variant="outline" className="text-[10px] mt-1">{p.category}</Badge></div><p className="font-heading font-semibold text-[#3B5249]">Rs.{p.price}</p></div><p className="text-xs text-[#59615D] mt-2">{p.description}</p><p className="text-xs mt-1">Stock: <span className={p.stock<20?"text-red-600":"text-[#6B8E6B]"}>{p.stock}</span></p></div>))}</div>
           </div></TabsContent>
           <TabsContent value="tasks" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Tasks</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddTask(true)} data-testid="add-task-btn"><Plus className="w-4 h-4 mr-1"/>Create Task</Button></div>
