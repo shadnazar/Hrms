@@ -1,23 +1,36 @@
-.animate-fade-in {
-    animation: fadeIn 0.4s ease-out;
+/* Hide Made with Emergent badge */
+a[href*="emergentagent"], div[class*="emergent-badge"], [data-testid*="emergent-badge"] {
+    display: none !important;
 }
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+body > div:last-child a[href*="emergent"] {
+    display: none !important;
 }
-
-.animate-slide-up {
-    animation: slideUp 0.3s ease-out;
+body > div[style*="position: fixed"][style*="bottom"] {
+    display: none !important;
 }
-
-@keyframes slideUp {
-    from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: translateY(0); }
+#__emergent_badge, .emergent-watermark {
+    display: none !important;
+}
+body > div:not(#root) {
+    display: none !important;
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #E5E3DB; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #A66E4E; }
+
+/* Mobile fixes */
+@media (max-width: 768px) {
+    .max-w-7xl { padding-left: 1rem; padding-right: 1rem; }
+    table { font-size: 0.75rem; }
+    .fixed.bottom-6 { bottom: 1rem; }
+}
+
+/* No content overlap with FABs */
+.pb-24 { padding-bottom: 6rem; }
+
+/* Fade in - minimal, no animation jank */
+.animate-fade-in {
+    opacity: 1;
+}

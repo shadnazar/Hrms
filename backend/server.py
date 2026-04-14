@@ -495,10 +495,37 @@ async def get_agents(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['district_manager','admin','sales_manager']: raise HTTPException(status_code=403)
     return {"agents": await db.agents.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
 
-@api_router.get("/finance-managers")
-async def get_finance_managers(current_user: dict = Depends(get_current_user)):
+@api_router.get("/hr-managers")
+async def get_hr_managers(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','hr_manager']: raise HTTPException(status_code=403)
+    return {"hr_managers": await db.hr_managers.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+
+@api_router.get("/social-media-managers")
+async def get_social_media_managers(current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin': raise HTTPException(status_code=403)
-    return {"finance_managers": await db.finance_managers.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+    return {"social_media_managers": await db.social_media_managers.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+
+@api_router.get("/inhouse-telecallers")
+async def get_inhouse_telecallers(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','social_media_manager']: raise HTTPException(status_code=403)
+    return {"inhouse_telecallers": await db.inhouse_telecallers.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+
+@api_router.get("/content-strategists")
+async def get_content_strategists(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','social_media_manager']: raise HTTPException(status_code=403)
+    return {"content_strategists": await db.content_strategists.find({}, {"_id": 0, "password_hash": 0}).to_list(100)}
+
+@api_router.get("/all-users")
+async def get_all_users(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    all_users = []
+    for coll_name, role in AUTH_COLLECTIONS.items():
+        users = await db[coll_name].find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+        for u in users:
+            u['role'] = role
+            u['collection'] = coll_name
+        all_users.extend(users)
+    return {"users": all_users}
 
 @api_router.get("/hr-team")
 async def get_hr_team(current_user: dict = Depends(get_current_user)):
@@ -518,11 +545,15 @@ def _create_user_factory(coll_name, id_prefix, default_pw, extra_fields=None):
         return {"user": u, "message": f"{coll_name} created"}
     return create_user
 
-api_router.add_api_route("/telecallers", _create_user_factory("telecallers","tc","tc123",{"status":"active","commission_earned":0,"total_calls":0,"conversions":0}), methods=["POST"])
+api_router.add_api_route("/telecallers", _create_user_factory("telecallers","tc","tc123",{"status":"active","commission_earned":0,"total_calls":0,"conversions":0,"language":""}), methods=["POST"])
 api_router.add_api_route("/agents", _create_user_factory("agents","agent","agent123",{"district":"","area":"","region_id":"","status":"active","inventory":{},"commission_earned":0,"total_sales":0}), methods=["POST"])
 api_router.add_api_route("/managers", _create_user_factory("managers","mgr","mgr123",{"region_id":"","commission_earned":0}), methods=["POST"])
 api_router.add_api_route("/sales-managers", _create_user_factory("sales_managers","sm","sm123",{"commission_earned":0}), methods=["POST"])
 api_router.add_api_route("/finance-managers", _create_user_factory("finance_managers","fin","fin123",{}), methods=["POST"])
+api_router.add_api_route("/hr-managers", _create_user_factory("hr_managers","hr","hr123",{}), methods=["POST"])
+api_router.add_api_route("/social-media-managers", _create_user_factory("social_media_managers","smm","social123",{}), methods=["POST"])
+api_router.add_api_route("/inhouse-telecallers", _create_user_factory("inhouse_telecallers","iht","ih123",{"total_contacted":0,"total_followups":0}), methods=["POST"])
+api_router.add_api_route("/content-strategists", _create_user_factory("content_strategists","cs","cs123",{}), methods=["POST"])
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
