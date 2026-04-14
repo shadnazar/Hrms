@@ -45,6 +45,7 @@ function useHideBadge() {
     const obs = new MutationObserver(hide);
     obs.observe(document.body, { childList: true });
     return () => { obs.disconnect(); clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
 

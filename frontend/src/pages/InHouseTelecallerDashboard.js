@@ -36,6 +36,7 @@ export default function InHouseTelecallerDashboard() {
       setInfluencers(i.data.influencers); setInfStats(s.data.stats); setProfile(p.data);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 

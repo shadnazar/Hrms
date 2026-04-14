@@ -37,9 +37,10 @@ export default function SocialMediaDashboard() {
       ]);
       setPillars(p.data.pillars); setBriefs(b.data.briefs); setInfluencers(i.data.influencers);
       setInfStats(s.data.stats); setContentList(c.data.content);
-      try { const cs = await axios.get(`${API}/hr-team`); setStrategists(cs.data.hr_team?.filter(h => h.role_title === "Content Strategist") || []); } catch {}
+      try { const cs = await axios.get(`${API}/hr-team`); setStrategists(cs.data.hr_team?.filter(h => h.role_title === "Content Strategist") || []); } catch (err) { console.error("Failed to load strategists:", err); }
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 

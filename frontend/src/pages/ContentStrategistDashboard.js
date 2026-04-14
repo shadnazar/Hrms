@@ -33,6 +33,7 @@ export default function ContentStrategistDashboard() {
       setBriefs(data.briefs);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 

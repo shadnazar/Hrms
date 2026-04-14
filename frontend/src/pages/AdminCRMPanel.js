@@ -86,6 +86,7 @@ export default function AdminCRMPanel() {
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
     } catch(e){console.error(e);}
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   useEffect(()=>{fetchData();},[fetchData]);
 

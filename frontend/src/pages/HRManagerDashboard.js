@@ -34,6 +34,7 @@ export default function HRManagerDashboard() {
       setLeaves(l.data.leaves); setComplaints(c.data.complaints); setPayroll(p.data.payroll); setHrTeam(h.data.hr_team);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 

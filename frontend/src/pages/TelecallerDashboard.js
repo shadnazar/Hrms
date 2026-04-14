@@ -56,6 +56,7 @@ export default function TelecallerDashboard() {
       setCommission(cR.data.summary); setProfile(prR.data); setTasks(tR.data.tasks); setInstructions(iR.data.instructions);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -92,7 +93,7 @@ export default function TelecallerDashboard() {
   };
   const openCustomerLog = async (lead) => {
     setSelectedLead(lead); setShowCustomerLog(true);
-    try { const { data } = await axios.get(`${API}/leads/${lead.id}`); setCustomerOrders(data.orders || []); setSelectedLead(data.lead); } catch {}
+    try { const { data } = await axios.get(`${API}/leads/${lead.id}`); setCustomerOrders(data.orders || []); setSelectedLead(data.lead); } catch (err) { console.error("Failed to load customer log:", err); }
   };
   const handleFundRequest = async () => {
     if (!fundForm.amount || !fundForm.reason) return toast.error("Fill details");

@@ -33,7 +33,7 @@ export default function ManagerDashboard() {
   const [showGenLocalities, setShowGenLocalities] = useState(false);
   const [productForm, setProductForm] = useState({ name: "", category: "sunscreen", price: 0, description: "", stock: 0 });
   const [regionForm, setRegionForm] = useState({ name: "", district: "", pincode: "", areas: "" });
-  const [agentForm, setAgentForm] = useState({ name: "", email: "", password: "agent123", district: "", area: "", region_id: "" });
+  const [agentForm, setAgentForm] = useState({ name: "", email: "", password: "", district: "", area: "", region_id: "" });
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_to: "", assigned_to_name: "", assigned_to_role: "agent", priority: "medium", due_date: "" });
   const [genDistrict, setGenDistrict] = useState("");
   const [genLocalities, setGenLocalities] = useState([]);
@@ -52,6 +52,7 @@ export default function ManagerDashboard() {
       setFundRequests(fr.data.fund_requests); setTasks(t.data.tasks);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -59,7 +60,7 @@ export default function ManagerDashboard() {
   const rejectOrder = async (id) => { try { await axios.put(`${API}/orders/${id}/reject`, { reason: "Rejected" }); toast.success("Rejected"); fetchData(); } catch { toast.error("Failed"); } };
   const handleAddProduct = async () => { if (!productForm.name) return toast.error("Name required"); try { await axios.post(`${API}/products`, {...productForm,price:Number(productForm.price),stock:Number(productForm.stock)}); toast.success("Added"); setShowAddProduct(false); fetchData(); } catch { toast.error("Failed"); } };
   const handleAddRegion = async () => { if (!regionForm.name) return toast.error("Name required"); try { await axios.post(`${API}/regions`, {...regionForm,state:"Kerala",areas:regionForm.areas.split(",").map(a=>a.trim()).filter(Boolean)}); toast.success("Added"); setShowAddRegion(false); fetchData(); } catch { toast.error("Failed"); } };
-  const handleAddAgent = async () => { if (!agentForm.name || !agentForm.email) return toast.error("Fill required fields"); try { await axios.post(`${API}/agents`, agentForm); toast.success("Agent added"); setShowAddAgent(false); setAgentForm({name:"",email:"",password:"agent123",district:"",area:"",region_id:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail || "Failed"); } };
+  const handleAddAgent = async () => { if (!agentForm.name || !agentForm.email) return toast.error("Fill required fields"); try { await axios.post(`${API}/agents`, agentForm); toast.success("Agent added"); setShowAddAgent(false); setAgentForm({name:"",email:"",password:"",district:"",area:"",region_id:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail || "Failed"); } };
   const handleAddTask = async () => { if (!taskForm.title || !taskForm.assigned_to) return toast.error("Fill required"); try { await axios.post(`${API}/tasks`, taskForm); toast.success("Task created"); setShowAddTask(false); fetchData(); } catch { toast.error("Failed"); } };
   const approveFund = async (id, status) => { try { await axios.put(`${API}/fund-requests/${id}/approve`, {status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
   const markPaid = async (id) => { try { await axios.put(`${API}/commissions/${id}/pay`, {paid_via:"bank_transfer"}); toast.success("Paid"); fetchData(); } catch { toast.error("Failed"); } };

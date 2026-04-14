@@ -29,7 +29,7 @@ export default function SalesManagerDashboard() {
   const [showAddTask, setShowAddTask] = useState(false);
   const [showAddInstruction, setShowAddInstruction] = useState(false);
   const [showAddContact, setShowAddContact] = useState(false);
-  const [tcForm, setTcForm] = useState({ name: "", email: "", password: "tc123", language: "" });
+  const [tcForm, setTcForm] = useState({ name: "", email: "", password: "", language: "" });
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_to: "", assigned_to_name: "", assigned_to_role: "telecaller", priority: "medium", due_date: "" });
   const [instForm, setInstForm] = useState({ title: "", content: "", category: "calling", target_role: "telecaller" });
   const [contactForm, setContactForm] = useState({ name: "", phone: "", email: "", type: "influencer", notes: "" });
@@ -44,10 +44,11 @@ export default function SalesManagerDashboard() {
       setCommissions(c.data.commissions); setTasks(t.data.tasks); setInstructions(i.data.instructions); setContacts(co.data.contacts);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const handleAddTC = async () => { if (!tcForm.name||!tcForm.email) return toast.error("Fill fields"); try { await axios.post(`${API}/telecallers`, tcForm); toast.success("Added"); setShowAddTC(false); setTcForm({name:"",email:"",password:"tc123",language:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); } };
+  const handleAddTC = async () => { if (!tcForm.name||!tcForm.email) return toast.error("Fill fields"); try { await axios.post(`${API}/telecallers`, tcForm); toast.success("Added"); setShowAddTC(false); setTcForm({name:"",email:"",password:"",language:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); } };
   const handleAddTask = async () => { if (!taskForm.title||!taskForm.assigned_to) return toast.error("Fill fields"); try { await axios.post(`${API}/tasks`, taskForm); toast.success("Created"); setShowAddTask(false); fetchData(); } catch { toast.error("Failed"); } };
   const handleAddInstruction = async () => { if (!instForm.title||!instForm.content) return toast.error("Fill fields"); try { await axios.post(`${API}/instructions`, instForm); toast.success("Created"); setShowAddInstruction(false); setInstForm({title:"",content:"",category:"calling",target_role:"telecaller"}); fetchData(); } catch { toast.error("Failed"); } };
   const handleAddContact = async () => { if (!contactForm.name) return toast.error("Name required"); try { await axios.post(`${API}/contacts`, contactForm); toast.success("Added"); setShowAddContact(false); setContactForm({name:"",phone:"",email:"",type:"influencer",notes:""}); fetchData(); } catch { toast.error("Failed"); } };

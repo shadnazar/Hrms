@@ -40,6 +40,7 @@ export default function AgentPortal() {
       setCommission(c.data.summary); setProfile(pr.data); setTasks(t.data.tasks);
     } catch (err) { console.error(err); }
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
