@@ -645,7 +645,12 @@ async def get_fund_requests(current_user: dict = Depends(get_current_user)):
 @api_router.put("/fund-requests/{frid}/approve")
 async def approve_fund_request(frid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','district_manager','sales_manager']: raise HTTPException(status_code=403)
-    await db.fund_requests.update_one({"id": frid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id'], "updated_at": datetime.now(timezone.utc).isoformat()}})
+    debit_from = data.get("debit_from", "bank")
+    await db.fund_requests.update_one({"id": frid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id'], "debit_from": debit_from, "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if data.get("status") == "approved":
+        fr = await db.fund_requests.find_one({"id": frid}, {"_id": 0})
+        if fr:
+            await record_transaction("debit", "fund_disbursement", fr['amount'], f"Fund to {fr.get('requested_by_name','')} - {fr.get('reason','')}", reference_id=frid, method=debit_from, created_by=current_user['id'])
     return {"message": "Fund request updated"}
 
 @api_router.put("/fund-requests/{frid}/complete")
@@ -671,12 +676,27 @@ async def get_expenses(current_user: dict = Depends(get_current_user)):
 @api_router.put("/expenses/{eid}/approve")
 async def approve_expense(eid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
-    await db.expenses.update_one({"id": eid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id']}})
+    debit_from = data.get("debit_from", "bank")
+    await db.expenses.update_one({"id": eid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id'], "debit_from": debit_from}})
     if data.get("status") == "approved":
         exp = await db.expenses.find_one({"id": eid}, {"_id": 0})
         if exp:
-            await record_transaction("debit", "expense", exp['amount'], f"Expense: {exp['title']} ({exp['category']})", reference_id=eid, method="bank", created_by=current_user['id'])
+            await record_transaction("debit", "expense", exp['amount'], f"Expense: {exp['title']} ({exp['category']})", reference_id=eid, method=debit_from, created_by=current_user['id'])
     return {"message": "Expense updated"}
+
+DELETE_PASSWORD = "XYCDF6F@123"
+
+@api_router.delete("/expenses/{eid}")
+async def delete_expense(eid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    if data.get("password") != DELETE_PASSWORD: raise HTTPException(status_code=403, detail="Wrong password")
+    exp = await db.expenses.find_one({"id": eid}, {"_id": 0})
+    if not exp: raise HTTPException(status_code=404)
+    if exp.get("status") == "approved":
+        method = exp.get("debit_from", "bank")
+        await record_transaction("credit", "expense_reversal", exp['amount'], f"Reversed expense: {exp['title']}", reference_id=eid, method=method, created_by=current_user['id'])
+    await db.expenses.delete_one({"id": eid})
+    return {"message": "Expense deleted and balance restored"}
 
 # ==================== PAYROLL ====================
 @api_router.post("/payroll")
@@ -787,16 +807,51 @@ async def update_contact(cid: str, data: dict, current_user: dict = Depends(get_
 async def create_investment(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     i = {"id": f"inv-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "amount": data.get("amount",0),
-         "source": data.get("source",""), "date": data.get("date",""), "notes": data.get("notes",""),
+         "source": data.get("source",""), "partner_type": data.get("partner_type","main"),
+         "date": data.get("date",""), "notes": data.get("notes",""),
          "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
     await db.investments.insert_one(i); i.pop("_id",None)
-    await record_transaction("credit", "investment", data.get("amount",0), f"Investment: {data.get('title','')} from {data.get('source','')}", reference_id=i["id"], method="bank", created_by=current_user['id'])
+    await record_transaction("credit", "investment", data.get("amount",0), f"Investment: {data.get('title','')} from {data.get('source','')} ({data.get('partner_type','main')} partner)", reference_id=i["id"], method="bank", created_by=current_user['id'])
     return {"investment": i}
 
 @api_router.get("/investments")
 async def get_investments(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     return {"investments": await db.investments.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)}
+
+@api_router.delete("/investments/{iid}")
+async def delete_investment(iid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    if data.get("password") != DELETE_PASSWORD: raise HTTPException(status_code=403, detail="Wrong password")
+    inv = await db.investments.find_one({"id": iid}, {"_id": 0})
+    if not inv: raise HTTPException(status_code=404)
+    await record_transaction("debit", "investment_reversal", inv['amount'], f"Reversed investment: {inv['title']}", reference_id=iid, method="bank", created_by=current_user['id'])
+    await db.investments.delete_one({"id": iid})
+    return {"message": "Investment deleted and balance adjusted"}
+
+# ==================== CASH ASSIGNMENT TO EMPLOYEES ====================
+@api_router.get("/finance/cash-holders")
+async def get_cash_holders(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    return {"holders": await db.cash_holders.find({}, {"_id": 0}).to_list(100)}
+
+@api_router.post("/finance/assign-cash")
+async def assign_cash(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    user_id = data.get("user_id",""); amount = data.get("amount",0); user_name = data.get("user_name","")
+    if amount <= 0: raise HTTPException(status_code=400)
+    await db.cash_holders.update_one({"user_id": user_id}, {"$inc": {"amount": amount}, "$set": {"user_name": user_name, "updated_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    await record_transaction("debit", "cash_to_employee", amount, f"Cash given to {user_name}", method="cash", created_by=current_user['id'])
+    return {"message": f"Rs.{amount} assigned to {user_name}"}
+
+@api_router.post("/finance/return-cash")
+async def return_cash(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    user_id = data.get("user_id",""); amount = data.get("amount",0); user_name = data.get("user_name","")
+    if amount <= 0: raise HTTPException(status_code=400)
+    await db.cash_holders.update_one({"user_id": user_id}, {"$inc": {"amount": -amount}, "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}})
+    await record_transaction("credit", "cash_from_employee", amount, f"Cash returned by {user_name}", method="cash", created_by=current_user['id'])
+    return {"message": f"Rs.{amount} returned by {user_name}"}
 
 # ==================== DASHBOARD STATS ====================
 @api_router.get("/dashboard/stats")
@@ -1265,11 +1320,16 @@ async def create_content_brief(data: dict, current_user: dict = Depends(get_curr
              "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}
     # Auto-forward to videographer+editor if script provided and needs shoot
     if data.get("script") and data.get("needs_shoot"):
-        # Find videographer and editor
-        vid = await db.videographers.find_one({}, {"_id": 0})
-        ed = await db.editors.find_one({}, {"_id": 0})
-        if vid: brief["videographer_name"] = vid.get("name", "")
-        if ed: brief["editor_name"] = ed.get("name", "")
+        vid_name = data.get("videographer_name", "")
+        ed_name = data.get("editor_name", "")
+        if not vid_name:
+            vid = await db.videographers.find_one({}, {"_id": 0})
+            if vid: vid_name = vid.get("name", "")
+        if not ed_name:
+            ed = await db.editors.find_one({}, {"_id": 0})
+            if ed: ed_name = ed.get("name", "")
+        brief["videographer_name"] = vid_name
+        brief["editor_name"] = ed_name
         brief["status"] = "in_production"
         brief["production_notes"] = data.get("production_notes", "Auto-forwarded with script")
     await db.content_briefs.insert_one(brief); brief.pop("_id", None)

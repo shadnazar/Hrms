@@ -27,12 +27,23 @@ export default function ContentStrategistDashboard() {
   const [deliveryLink, setDeliveryLink] = useState("");
   const [forwardForm, setForwardForm] = useState({ videographer_name: "", editor_name: "", production_notes: "" });
   const [showCreateBrief, setShowCreateBrief] = useState(false);
-  const [briefForm, setBriefForm] = useState({ title: "", description: "", content_type: "video", pillar_name: "", script: "", needs_shoot: true, production_notes: "", due_date: "" });
+  const [briefForm, setBriefForm] = useState({ title: "", description: "", content_type: "video", pillar_name: "", script: "", needs_shoot: true, production_notes: "", due_date: "", videographer_name: "", editor_name: "" });
+  const [videographers, setVideographers] = useState([]);
+  const [editors, setEditors] = useState([]);
 
   const fetchData = useCallback(async () => {
     try {
-      const { data } = await axios.get(`${API}/content-briefs`);
-      setBriefs(data.briefs);
+      const [br, v, e] = await Promise.all([
+        axios.get(`${API}/content-briefs`),
+        axios.get(`${API}/hr-team`).catch(()=>({data:{hr_team:[]}})),
+        axios.get(`${API}/hr-team`).catch(()=>({data:{hr_team:[]}}))
+      ]);
+      setBriefs(br.data.briefs);
+      // Try to get videographers and editors from all-users or hr-team
+      try { const vu = await axios.get(`${API}/all-users`); 
+        setVideographers(vu.data.users?.filter(u=>u.role==="videographer")||[]);
+        setEditors(vu.data.users?.filter(u=>u.role==="editor")||[]);
+      } catch { /* non-admin, use defaults */ }
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -224,7 +235,9 @@ export default function ContentStrategistDashboard() {
           <div><Label className="text-xs font-medium">Description / Idea</Label><Textarea value={briefForm.description} onChange={e=>setBriefForm(f=>({...f,description:e.target.value}))} placeholder="Describe the content idea..." className="rounded-xl"/></div>
           <div><Label className="text-xs font-medium">Script (write here to auto-forward)</Label><Textarea value={briefForm.script} onChange={e=>setBriefForm(f=>({...f,script:e.target.value}))} placeholder="Write the full script..." className="rounded-xl min-h-[100px]"/></div>
           <div className="flex items-center gap-2"><input type="checkbox" checked={briefForm.needs_shoot} onChange={e=>setBriefForm(f=>({...f,needs_shoot:e.target.checked}))} className="rounded" id="needs-shoot"/><Label htmlFor="needs-shoot" className="text-xs">Needs video shoot (auto-forward to Videographer + Editor)</Label></div>
-          {briefForm.needs_shoot && <div><Label className="text-xs font-medium">Production Notes</Label><Input value={briefForm.production_notes} onChange={e=>setBriefForm(f=>({...f,production_notes:e.target.value}))} placeholder="Shooting instructions..." className="rounded-xl"/></div>}
+          {briefForm.needs_shoot && <><div><Label className="text-xs font-medium">Production Notes</Label><Input value={briefForm.production_notes} onChange={e=>setBriefForm(f=>({...f,production_notes:e.target.value}))} placeholder="Shooting instructions..." className="rounded-xl"/></div>
+            <div><Label className="text-xs font-medium">Select Videographer</Label><Select value={briefForm.videographer_name} onValueChange={v=>setBriefForm(f=>({...f,videographer_name:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Choose videographer"/></SelectTrigger><SelectContent>{videographers.length>0?videographers.map(v=><SelectItem key={v.id} value={v.name}>{v.name}</SelectItem>):<SelectItem value="Arun Mohan">Arun Mohan</SelectItem>}</SelectContent></Select></div>
+            <div><Label className="text-xs font-medium">Select Editor</Label><Select value={briefForm.editor_name} onValueChange={v=>setBriefForm(f=>({...f,editor_name:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Choose editor"/></SelectTrigger><SelectContent>{editors.length>0?editors.map(e=><SelectItem key={e.id} value={e.name}>{e.name}</SelectItem>):<SelectItem value="Nisha Rajan">Nisha Rajan</SelectItem>}</SelectContent></Select></div></>}
           <div><Label className="text-xs font-medium">Due Date</Label><Input type="date" value={briefForm.due_date} onChange={e=>setBriefForm(f=>({...f,due_date:e.target.value}))} className="rounded-xl"/></div>
           <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">{briefForm.script && briefForm.needs_shoot ? "Script will be auto-forwarded to Videographer + Editor" : briefForm.script ? "Brief will be saved as scripted" : "Brief will be saved as pending"}</div>
           <Button onClick={handleCreateBrief} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-create-brief-btn">Create & {briefForm.script && briefForm.needs_shoot ? "Auto-Forward" : "Save"}</Button>
