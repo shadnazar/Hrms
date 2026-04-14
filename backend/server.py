@@ -94,7 +94,8 @@ ROLE_COLLECTIONS = {
     "admin": "admins", "sales_manager": "sales_managers", "district_manager": "managers",
     "telecaller": "telecallers", "agent": "agents", "finance_manager": "finance_managers",
     "hr_manager": "hr_managers", "social_media_manager": "social_media_managers",
-    "inhouse_telecaller": "inhouse_telecallers", "content_strategist": "content_strategists"
+    "inhouse_telecaller": "inhouse_telecallers", "content_strategist": "content_strategists",
+    "videographer": "videographers", "editor": "editors"
 }
 AUTH_COLLECTIONS = {v: k for k, v in ROLE_COLLECTIONS.items()}
 
@@ -150,7 +151,9 @@ SEED_USERS = {
         {"id": "iht-001", "email": "inhouse1@celestaglow.com", "name": "Divya Kumar", "password": "ih123", "total_contacted": 0, "total_followups": 0},
         {"id": "iht-002", "email": "inhouse2@celestaglow.com", "name": "Sneha Raj", "password": "ih123", "total_contacted": 0, "total_followups": 0}
     ],
-    "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123"}]
+    "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123"}],
+    "videographers": [{"id": "vid-001", "email": "videographer@celestaglow.com", "name": "Arun Mohan", "password": "vid123"}],
+    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123"}]
 }
 
 async def seed_database():
@@ -242,7 +245,8 @@ async def proxy_login(user_id: str, current_user: dict = Depends(get_current_use
                 "admin":"/dashboard","sales_manager":"/sales-manager","district_manager":"/manager",
                 "telecaller":"/telecaller","agent":"/agent","finance_manager":"/finance",
                 "hr_manager":"/hr-manager","social_media_manager":"/social-media",
-                "inhouse_telecaller":"/influencer-outreach","content_strategist":"/content-strategist"
+                "inhouse_telecaller":"/influencer-outreach","content_strategist":"/content-strategist",
+                "videographer":"/videographer","editor":"/editor"
             }.get(role, "/login")
             return {"token": token, "user": ud, "route": route}
     raise HTTPException(status_code=404, detail="User not found")
@@ -1109,6 +1113,121 @@ async def get_influencer_stats(current_user: dict = Depends(get_current_user)):
     products_sent = sum(1 for i in infs if i.get("status") == "product_sent")
     total_remuneration = sum(i.get("remuneration",0) for i in infs)
     return {"stats": {"total_influencers": len(infs), "today_contacted": today_contacted, "pending_followups": pending_followups, "products_sent": products_sent, "total_remuneration": total_remuneration}}
+
+# ==================== IN-HOUSE TELECALLER CALL LOGS & GOALS ====================
+@api_router.post("/inhouse/call-logs")
+async def create_call_log(data: dict, current_user: dict = Depends(get_current_user)):
+    log = {"id": f"cl-{uuid.uuid4().hex[:8]}", "user_id": current_user['id'], "user_name": current_user.get('name',''),
+           "call_type": data.get("call_type","general"), "contact_name": data.get("contact_name",""),
+           "contact_phone": data.get("contact_phone",""), "notes": data.get("notes",""),
+           "status": data.get("status","completed"), "follow_up_date": data.get("follow_up_date",""),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.inhouse_call_logs.insert_one(log); log.pop("_id",None)
+    await db.inhouse_telecallers.update_one({"id": current_user['id']}, {"$inc": {"total_contacted": 1}})
+    return {"call_log": log}
+
+@api_router.get("/inhouse/call-logs")
+async def get_call_logs(current_user: dict = Depends(get_current_user)):
+    q = {} if current_user['role'] in ['admin','hr_manager','social_media_manager'] else {"user_id": current_user['id']}
+    return {"call_logs": await db.inhouse_call_logs.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.post("/inhouse/daily-goals")
+async def set_daily_goal(data: dict, current_user: dict = Depends(get_current_user)):
+    today = date.today().isoformat()
+    goal = {"id": f"goal-{uuid.uuid4().hex[:8]}", "user_id": current_user['id'], "date": today,
+            "target_calls": data.get("target_calls", 0), "target_followups": data.get("target_followups", 0),
+            "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.daily_goals.update_one({"user_id": current_user['id'], "date": today}, {"$set": goal}, upsert=True)
+    return {"goal": goal}
+
+@api_router.get("/inhouse/daily-goals")
+async def get_daily_goals(current_user: dict = Depends(get_current_user)):
+    q = {} if current_user['role'] in ['admin','hr_manager'] else {"user_id": current_user['id']}
+    return {"goals": await db.daily_goals.find(q, {"_id": 0}).sort("date", -1).to_list(100)}
+
+# ==================== REGION LOCALITY WITH AGENT ASSIGNMENT ====================
+@api_router.post("/regions/{rid}/localities")
+async def add_locality(rid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','district_manager']: raise HTTPException(status_code=403)
+    name = data.get("name","")
+    if not name: raise HTTPException(status_code=400, detail="Locality name required")
+    locality = {"name": name, "type": data.get("type","village"), "agents": data.get("agents",[]), "sub_regions": data.get("sub_regions",[])}
+    await db.regions.update_one({"id": rid}, {"$push": {"localities": locality}})
+    return {"message": "Locality added"}
+
+@api_router.put("/regions/{rid}/localities/{idx}")
+async def update_locality(rid: str, idx: int, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','district_manager']: raise HTTPException(status_code=403)
+    region = await db.regions.find_one({"id": rid}, {"_id": 0})
+    if not region or idx >= len(region.get("localities",[])): raise HTTPException(status_code=404)
+    locs = region["localities"]
+    for k, v in data.items():
+        if k != "_id": locs[idx][k] = v
+    await db.regions.update_one({"id": rid}, {"$set": {"localities": locs}})
+    return {"message": "Locality updated"}
+
+@api_router.put("/regions/{rid}/localities/{idx}/assign-agent")
+async def assign_agent_to_locality(rid: str, idx: int, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','district_manager']: raise HTTPException(status_code=403)
+    agent_id = data.get("agent_id","")
+    region = await db.regions.find_one({"id": rid}, {"_id": 0})
+    if not region or idx >= len(region.get("localities",[])): raise HTTPException(status_code=404)
+    locs = region["localities"]
+    if "agents" not in locs[idx]: locs[idx]["agents"] = []
+    if agent_id not in locs[idx]["agents"]: locs[idx]["agents"].append(agent_id)
+    await db.regions.update_one({"id": rid}, {"$set": {"localities": locs}})
+    return {"message": f"Agent assigned to {locs[idx]['name']}"}
+
+@api_router.put("/regions/{rid}/localities/{idx}/remove-agent")
+async def remove_agent_from_locality(rid: str, idx: int, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','district_manager']: raise HTTPException(status_code=403)
+    agent_id = data.get("agent_id","")
+    region = await db.regions.find_one({"id": rid}, {"_id": 0})
+    if not region or idx >= len(region.get("localities",[])): raise HTTPException(status_code=404)
+    locs = region["localities"]
+    if "agents" in locs[idx] and agent_id in locs[idx]["agents"]: locs[idx]["agents"].remove(agent_id)
+    await db.regions.update_one({"id": rid}, {"$set": {"localities": locs}})
+    return {"message": "Agent removed"}
+
+# ==================== HR EMPLOYEE DATA ====================
+@api_router.get("/hr/employees")
+async def get_all_employees(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','hr_manager']: raise HTTPException(status_code=403)
+    employees = []
+    for coll_name, role in AUTH_COLLECTIONS.items():
+        if role == 'admin': continue
+        users = await db[coll_name].find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+        for u in users:
+            u['role'] = role
+            # Get payroll info
+            latest_payroll = await db.payroll.find_one({"user_id": u['id']}, {"_id": 0}, sort=[("created_at", -1)])
+            u['latest_payroll'] = latest_payroll
+            employees.append(u)
+    return {"employees": employees}
+
+# ==================== VIDEOGRAPHER/EDITOR ENDPOINTS ====================
+@api_router.get("/production/my-briefs")
+async def get_my_production_briefs(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['videographer','editor','content_strategist','social_media_manager','admin']: raise HTTPException(status_code=403)
+    q = {}
+    if current_user['role'] == 'videographer':
+        q = {"videographer_name": current_user.get('name','')}
+    elif current_user['role'] == 'editor':
+        q = {"editor_name": current_user.get('name','')}
+    briefs = await db.content_briefs.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return {"briefs": briefs}
+
+@api_router.put("/production/briefs/{bid}/upload-link")
+async def upload_production_link(bid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['videographer','editor','content_strategist']: raise HTTPException(status_code=403)
+    update = {}
+    if data.get("raw_footage_link"): update["raw_footage_link"] = data["raw_footage_link"]
+    if data.get("edited_link"): update["edited_link"] = data["edited_link"]
+    if data.get("delivery_link"): update["delivery_link"] = data["delivery_link"]
+    if data.get("status"): update["status"] = data["status"]
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.content_briefs.update_one({"id": bid}, {"$set": update})
+    return {"message": "Updated"}
 
 # ==================== FINANCE LEDGER ====================
 async def record_transaction(txn_type, category, amount, description, reference_id="", method="bank", created_by="system"):

@@ -10,146 +10,186 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, Users, Phone, UserPlus, Plus, Loader2, MessageSquare, Package, Calendar, TrendingUp, User } from "lucide-react";
+import { LogOut, Loader2, Phone, Plus, Target, Calendar, ClipboardList, UserPlus } from "lucide-react";
 
 const API = "/api";
+const CALL_TYPES = [
+  { value: "influencer_outreach", label: "Influencer Outreach" },
+  { value: "product_sale", label: "Product Sale" },
+  { value: "investor_call", label: "Investor Call" },
+  { value: "plumber_call", label: "Plumber / Maintenance" },
+  { value: "technician_call", label: "Technician Coordination" },
+  { value: "complaint_handling", label: "Complaint Handling" },
+  { value: "follow_up", label: "Follow Up" },
+  { value: "general", label: "General Call" },
+];
 
 export default function InHouseTelecallerDashboard() {
   const navigate = useNavigate();
-  const userObj = JSON.parse(localStorage.getItem("user") || "{}");
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const [callLogs, setCallLogs] = useState([]);
   const [influencers, setInfluencers] = useState([]);
-  const [infStats, setInfStats] = useState({});
+  const [goals, setGoals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [showContact, setShowContact] = useState(false);
-  const [showProductReq, setShowProductReq] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [profile, setProfile] = useState({ earnings: {} });
-  const [addForm, setAddForm] = useState({ name: "", platform: "instagram", followers: 0, phone: "", email: "", remuneration: 0 });
-  const [contactForm, setContactForm] = useState({ type: "call", notes: "", follow_up_date: "" });
-  const [productReqForm, setProductReqForm] = useState({ product_name: "", quantity: 1 });
+  const [showAddCall, setShowAddCall] = useState(false);
+  const [showAddInfluencer, setShowAddInfluencer] = useState(false);
+  const [showSetGoal, setShowSetGoal] = useState(false);
+  const [callForm, setCallForm] = useState({ call_type: "general", contact_name: "", contact_phone: "", notes: "", status: "completed", follow_up_date: "" });
+  const [influencerForm, setInfluencerForm] = useState({ name: "", platform: "instagram", followers: 0, contact_phone: "", contact_email: "", niche: "", status: "new" });
+  const [goalForm, setGoalForm] = useState({ target_calls: 10, target_followups: 5 });
 
   const fetchData = useCallback(async () => {
     try {
-      const [i, s, p] = await Promise.all([axios.get(`${API}/influencers`), axios.get(`${API}/influencer-stats`), axios.get(`${API}/profile`)]);
-      setInfluencers(i.data.influencers); setInfStats(s.data.stats); setProfile(p.data);
+      const [cl, inf, g] = await Promise.all([
+        axios.get(`${API}/inhouse/call-logs`), axios.get(`${API}/influencers`), axios.get(`${API}/inhouse/daily-goals`)
+      ]);
+      setCallLogs(cl.data.call_logs); setInfluencers(inf.data.influencers); setGoals(g.data.goals);
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const handleAdd = async () => { if (!addForm.name) return toast.error("Name required"); try { await axios.post(`${API}/influencers`, {...addForm,followers:Number(addForm.followers),remuneration:Number(addForm.remuneration)}); toast.success("Added"); setShowAdd(false); setAddForm({name:"",platform:"instagram",followers:0,phone:"",email:"",remuneration:0}); fetchData(); } catch { toast.error("Failed"); } };
-  const handleContactLog = async () => { if (!contactForm.notes) return toast.error("Add notes"); try { await axios.put(`${API}/influencers/${selected.id}`, { status: contactForm.follow_up_date ? "follow_up" : "contacted", contact_log: { type: contactForm.type, notes: contactForm.notes, follow_up_date: contactForm.follow_up_date } }); toast.success("Logged!"); setShowContact(false); setContactForm({type:"call",notes:"",follow_up_date:""}); fetchData(); } catch { toast.error("Failed"); } };
-  const handleProductReq = async () => { if (!productReqForm.product_name) return toast.error("Product required"); try { await axios.put(`${API}/influencers/${selected.id}`, { product_request: { product_name: productReqForm.product_name, quantity: Number(productReqForm.quantity) } }); toast.success("Product requested! SM Manager will dispatch."); setShowProductReq(false); setProductReqForm({product_name:"",quantity:1}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddCall = async () => {
+    if (!callForm.contact_name) return toast.error("Enter contact name");
+    try { await axios.post(`${API}/inhouse/call-logs`, callForm); toast.success("Call logged!"); setShowAddCall(false); setCallForm({ call_type: "general", contact_name: "", contact_phone: "", notes: "", status: "completed", follow_up_date: "" }); fetchData(); }
+    catch { toast.error("Failed"); }
+  };
+
+  const handleAddInfluencer = async () => {
+    if (!influencerForm.name) return toast.error("Enter name");
+    try { await axios.post(`${API}/influencers`, influencerForm); toast.success("Added!"); setShowAddInfluencer(false); setInfluencerForm({ name: "", platform: "instagram", followers: 0, contact_phone: "", contact_email: "", niche: "", status: "new" }); fetchData(); }
+    catch { toast.error("Failed"); }
+  };
+
+  const handleSetGoal = async () => {
+    try { await axios.post(`${API}/inhouse/daily-goals`, goalForm); toast.success("Goals set!"); setShowSetGoal(false); fetchData(); }
+    catch { toast.error("Failed"); }
+  };
+
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
-  const today = new Date().toISOString().split("T")[0];
-  const todayFollowups = influencers.filter(i => i.contact_logs?.some(cl => cl.follow_up_date === today));
+  const today = new Date().toISOString().slice(0, 10);
+  const todayCalls = callLogs.filter(c => c.created_at?.slice(0, 10) === today);
+  const todayFollowups = callLogs.filter(c => c.created_at?.slice(0, 10) === today && c.call_type === "follow_up");
+  const todayGoal = goals.find(g => g.date === today);
+  const callsByType = {};
+  todayCalls.forEach(c => { callsByType[c.call_type] = (callsByType[c.call_type] || 0) + 1; });
 
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="inhouse-telecaller-dashboard">
-      <div className="max-w-md mx-auto">
-        <div className="bg-[#3B5249] text-white px-5 py-5 rounded-b-3xl">
-          <div className="flex items-center justify-between mb-4">
-            <div><p className="text-xs uppercase tracking-[0.2em] text-white/70">Influencer Outreach</p><h2 className="font-heading text-xl font-medium">{userObj.name}</h2></div>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="icon" onClick={()=>setShowProfile(true)} className="text-white hover:bg-white/20 rounded-full" data-testid="profile-btn"><User className="w-5 h-5"/></Button>
-              <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full" data-testid="logout-btn"><LogOut className="w-5 h-5"/></Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 gap-2">
-            {[{l:"Total",v:infStats.total_influencers||0,i:Users},{l:"Today",v:infStats.today_contacted||0,i:Phone},{l:"Follow-ups",v:infStats.pending_followups||0,i:Calendar},{l:"Sent",v:infStats.products_sent||0,i:Package}].map((s,i)=>(
-              <div key={i} className="bg-white/15 rounded-xl p-3 text-center backdrop-blur-sm"><s.i className="w-4 h-4 mx-auto mb-1 text-white/80"/><p className="text-lg font-bold">{s.v}</p><p className="text-[10px] text-white/70 uppercase">{s.l}</p></div>
-            ))}
+      <div className="max-w-lg mx-auto sm:max-w-5xl">
+        <div className="bg-[#3B5249] text-white px-4 sm:px-6 py-5 sm:rounded-b-3xl">
+          <div className="flex items-center justify-between">
+            <div><p className="text-[10px] uppercase tracking-[0.2em] text-white/70">In-House Telecaller</p><h2 className="font-heading text-lg font-medium">{user.name}</h2></div>
+            <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full" data-testid="logout-btn"><LogOut className="w-4 h-4"/></Button>
           </div>
         </div>
 
-        {/* Today's Follow-ups */}
-        {todayFollowups.length > 0 && (
-          <div className="mx-4 mt-4 bg-[#D4A373]/10 border border-[#D4A373]/30 rounded-2xl p-4">
-            <p className="text-xs font-medium text-[#D4A373] uppercase mb-2">Today's Follow-ups ({todayFollowups.length})</p>
-            {todayFollowups.map(i => (
-              <div key={i.id} className="flex justify-between items-center py-1">
-                <p className="text-sm font-medium">{i.name}</p>
-                <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>{setSelected(i);setShowContact(true);}} data-testid={`followup-${i.id}`}><Phone className="w-3 h-3 mr-1"/>Call</Button>
-              </div>
-            ))}
+        <div className="px-4 sm:px-6 py-4">
+          {/* Daily Goals & Progress */}
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 mb-4">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-heading text-base font-medium flex items-center gap-1"><Target className="w-4 h-4 text-[#3B5249]"/>Today's Goals</h3>
+              <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={() => setShowSetGoal(true)} data-testid="set-goal-btn"><Target className="w-3 h-3 mr-1"/>Set Goals</Button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-[#F9F8F6] rounded-lg p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Calls Done</p><p className="font-heading text-xl font-bold text-[#3B5249]">{todayCalls.length}<span className="text-sm text-[#59615D] font-normal">/{todayGoal?.target_calls || "-"}</span></p></div>
+              <div className="bg-[#F9F8F6] rounded-lg p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Follow-ups</p><p className="font-heading text-xl font-bold text-[#A66E4E]">{todayFollowups.length}<span className="text-sm text-[#59615D] font-normal">/{todayGoal?.target_followups || "-"}</span></p></div>
+              <div className="bg-[#F9F8F6] rounded-lg p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Total Logs</p><p className="font-heading text-xl font-bold">{callLogs.length}</p></div>
+              <div className="bg-[#F9F8F6] rounded-lg p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Influencers</p><p className="font-heading text-xl font-bold text-[#6B8E6B]">{influencers.length}</p></div>
+            </div>
+            {/* Call type breakdown for today */}
+            {Object.keys(callsByType).length > 0 && <div className="flex flex-wrap gap-1.5 mt-3">
+              {Object.entries(callsByType).map(([type, count]) => (
+                <Badge key={type} variant="outline" className="text-[9px] capitalize">{type.replace(/_/g, " ")}: {count}</Badge>
+              ))}
+            </div>}
           </div>
-        )}
 
-        {/* Influencer List */}
-        <div className="px-4 py-4 space-y-3 pb-24">
-          <h3 className="font-heading text-base font-medium">My Influencers ({influencers.length})</h3>
-          {influencers.map(inf => (
-            <div key={inf.id} className="bg-white rounded-2xl border border-[#E5E3DB] p-4 hover:shadow-md transition-all" data-testid={`influencer-${inf.id}`}>
-              <div className="flex justify-between items-start mb-2">
-                <div><p className="font-heading font-medium">{inf.name}</p><p className="text-xs text-[#59615D]">{inf.platform} | {inf.followers} followers</p></div>
-                <Badge className={`text-[10px] ${inf.status==="product_sent"?"bg-green-100 text-green-800":inf.status==="follow_up"?"bg-yellow-100 text-yellow-800":inf.status==="contacted"?"bg-blue-100 text-blue-800":"bg-gray-100"}`}>{inf.status}</Badge>
-              </div>
-              <p className="text-xs text-[#59615D]">{inf.phone} | {inf.email}</p>
-              {inf.contact_logs?.length > 0 && (
-                <div className="mt-2 bg-[#F9F8F6] rounded-lg p-2">
-                  <p className="text-[10px] font-medium text-[#59615D]">Last Contact:</p>
-                  <p className="text-xs">{inf.contact_logs[inf.contact_logs.length-1].notes}</p>
+          {/* Actions */}
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            <Button className="h-12 rounded-xl bg-[#3B5249] hover:bg-[#4F6B60] text-white text-xs" onClick={() => setShowAddCall(true)} data-testid="log-call-btn"><Phone className="w-4 h-4 mr-1"/>Log Call</Button>
+            <Button className="h-12 rounded-xl bg-[#A66E4E] hover:bg-[#B88262] text-white text-xs" onClick={() => setShowAddInfluencer(true)} data-testid="add-contact-btn"><UserPlus className="w-4 h-4 mr-1"/>Add Contact</Button>
+          </div>
+
+          <Tabs defaultValue="today" className="space-y-4">
+            <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
+              <TabsTrigger value="today" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Today ({todayCalls.length})</TabsTrigger>
+              <TabsTrigger value="all" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">All Logs ({callLogs.length})</TabsTrigger>
+              <TabsTrigger value="influencers" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Contacts ({influencers.length})</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="today"><div className="space-y-2">
+              {todayCalls.length === 0 ? <p className="text-center py-8 text-[#59615D] text-sm">No calls logged today. Start by logging a call!</p> :
+              todayCalls.map(c => (
+                <div key={c.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3">
+                  <div className="flex justify-between items-start">
+                    <div><p className="font-medium text-sm">{c.contact_name}</p><p className="text-xs text-[#59615D]">{c.contact_phone}</p></div>
+                    <Badge variant="outline" className="text-[9px] capitalize">{c.call_type?.replace(/_/g, " ")}</Badge>
+                  </div>
+                  {c.notes && <p className="text-xs text-[#59615D] mt-1">{c.notes}</p>}
+                  {c.follow_up_date && <p className="text-[10px] text-[#A66E4E] mt-1">Follow-up: {c.follow_up_date}</p>}
                 </div>
-              )}
-              <div className="flex gap-2 mt-3">
-                <Button size="sm" variant="outline" className="rounded-full text-xs flex-1" onClick={()=>{setSelected(inf);setShowContact(true);}} data-testid={`contact-${inf.id}`}><MessageSquare className="w-3 h-3 mr-1"/>Log Contact</Button>
-                <Button size="sm" className="rounded-full text-xs bg-[#A66E4E] text-white flex-1" onClick={()=>{setSelected(inf);setShowProductReq(true);}} data-testid={`product-req-${inf.id}`}><Package className="w-3 h-3 mr-1"/>Product</Button>
-              </div>
-            </div>
-          ))}
-        </div>
+              ))}
+            </div></TabsContent>
 
-        {/* FAB */}
-        <div className="fixed bottom-6 right-1/2 translate-x-[calc(50%+6rem)]">
-          <button onClick={()=>setShowAdd(true)} className="w-14 h-14 rounded-full bg-[#3B5249] text-white shadow-xl flex items-center justify-center hover:scale-110 transition-all" data-testid="add-influencer-fab"><UserPlus className="w-6 h-6"/></button>
-        </div>
+            <TabsContent value="all"><div className="space-y-2 max-h-96 overflow-y-auto pb-20">
+              {callLogs.map(c => (
+                <div key={c.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3">
+                  <div className="flex justify-between items-start">
+                    <div><p className="font-medium text-sm">{c.contact_name} <span className="text-xs text-[#59615D]">{c.contact_phone}</span></p></div>
+                    <div className="flex gap-1"><Badge variant="outline" className="text-[9px] capitalize">{c.call_type?.replace(/_/g, " ")}</Badge><Badge className="text-[9px] bg-gray-100 text-gray-700">{c.created_at?.slice(0, 10)}</Badge></div>
+                  </div>
+                  {c.notes && <p className="text-xs text-[#59615D] mt-1 truncate">{c.notes}</p>}
+                </div>
+              ))}
+            </div></TabsContent>
 
-        {/* Add Influencer */}
-        <Dialog open={showAdd} onOpenChange={setShowAdd}><DialogContent className="max-w-sm rounded-2xl" data-testid="add-influencer-dialog"><DialogHeader><DialogTitle className="font-heading">Add Influencer</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <Input placeholder="Name" value={addForm.name} onChange={e=>setAddForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="inf-name-input"/>
-            <Select value={addForm.platform} onValueChange={v=>setAddForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="instagram">Instagram</SelectItem><SelectItem value="youtube">YouTube</SelectItem><SelectItem value="facebook">Facebook</SelectItem><SelectItem value="tiktok">TikTok</SelectItem></SelectContent></Select>
-            <Input type="number" placeholder="Followers" value={addForm.followers} onChange={e=>setAddForm(f=>({...f,followers:e.target.value}))} className="rounded-xl"/>
-            <Input placeholder="Phone" value={addForm.phone} onChange={e=>setAddForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/>
-            <Input placeholder="Email" value={addForm.email} onChange={e=>setAddForm(f=>({...f,email:e.target.value}))} className="rounded-xl"/>
-            <Input type="number" placeholder="Remuneration (Rs.)" value={addForm.remuneration} onChange={e=>setAddForm(f=>({...f,remuneration:e.target.value}))} className="rounded-xl"/>
-            <Button onClick={handleAdd} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-inf-btn">Add Influencer</Button>
-          </div>
-        </DialogContent></Dialog>
-        {/* Contact Log */}
-        <Dialog open={showContact} onOpenChange={setShowContact}><DialogContent className="max-w-sm rounded-2xl" data-testid="contact-log-dialog"><DialogHeader><DialogTitle className="font-heading">Log Contact - {selected?.name}</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <Select value={contactForm.type} onValueChange={v=>setContactForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="call">Call</SelectItem><SelectItem value="text">Text/SMS</SelectItem><SelectItem value="dm">DM</SelectItem><SelectItem value="email">Email</SelectItem></SelectContent></Select>
-            <Textarea placeholder="Notes - what was discussed..." value={contactForm.notes} onChange={e=>setContactForm(f=>({...f,notes:e.target.value}))} className="rounded-xl" data-testid="contact-notes-input"/>
-            <div><Label className="text-xs">Follow-up Date</Label><Input type="date" value={contactForm.follow_up_date} onChange={e=>setContactForm(f=>({...f,follow_up_date:e.target.value}))} className="rounded-xl"/></div>
-            <Button onClick={handleContactLog} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-contact-log-btn">Save</Button>
-          </div>
-        </DialogContent></Dialog>
-        {/* Product Request */}
-        <Dialog open={showProductReq} onOpenChange={setShowProductReq}><DialogContent className="max-w-sm rounded-2xl" data-testid="product-request-dialog"><DialogHeader><DialogTitle className="font-heading">Product Request - {selected?.name}</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <Input placeholder="Product Name" value={productReqForm.product_name} onChange={e=>setProductReqForm(f=>({...f,product_name:e.target.value}))} className="rounded-xl" data-testid="product-name-input"/>
-            <Input type="number" placeholder="Quantity" value={productReqForm.quantity} onChange={e=>setProductReqForm(f=>({...f,quantity:e.target.value}))} className="rounded-xl"/>
-            <p className="text-xs text-[#59615D]">This request will be sent to the Social Media Manager for dispatch.</p>
-            <Button onClick={handleProductReq} className="w-full rounded-full bg-[#A66E4E] text-white" data-testid="submit-product-req-btn">Request Product</Button>
-          </div>
-        </DialogContent></Dialog>
-        {/* Profile */}
-        <Dialog open={showProfile} onOpenChange={setShowProfile}><DialogContent className="max-w-sm rounded-2xl"><DialogHeader><DialogTitle className="font-heading">My Profile</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="font-heading text-lg font-semibold">{userObj.name}</p><p className="text-xs text-[#59615D]">{userObj.email}</p><Badge className="mt-1 bg-[#3B5249] text-white text-[10px]">In-House Telecaller</Badge></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white border border-[#E5E3DB] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Total Contacted</p><p className="font-heading font-semibold">{infStats.total_influencers||0}</p></div>
-              <div className="bg-white border border-[#E5E3DB] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Products Sent</p><p className="font-heading font-semibold">{infStats.products_sent||0}</p></div>
-            </div>
-          </div>
-        </DialogContent></Dialog>
+            <TabsContent value="influencers"><div className="space-y-2 pb-20">
+              {influencers.map(i => (
+                <div key={i.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3">
+                  <div className="flex justify-between"><div><p className="font-medium text-sm">{i.name}</p><p className="text-xs text-[#59615D]">{i.platform} | {i.niche} | {i.followers} followers</p></div><Badge className={`text-[9px] ${i.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}`}>{i.status}</Badge></div>
+                </div>
+              ))}
+            </div></TabsContent>
+          </Tabs>
+        </div>
       </div>
+
+      {/* Log Call Dialog */}
+      <Dialog open={showAddCall} onOpenChange={setShowAddCall}><DialogContent className="rounded-2xl" data-testid="log-call-dialog"><DialogHeader><DialogTitle className="font-heading">Log a Call</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs font-medium">Call Type</Label><Select value={callForm.call_type} onValueChange={v => setCallForm(f => ({ ...f, call_type: v }))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{CALL_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs font-medium">Contact Name</Label><Input value={callForm.contact_name} onChange={e => setCallForm(f => ({ ...f, contact_name: e.target.value }))} placeholder="Who did you call?" className="rounded-xl" data-testid="call-contact-input"/></div>
+          <div><Label className="text-xs font-medium">Phone Number</Label><Input value={callForm.contact_phone} onChange={e => setCallForm(f => ({ ...f, contact_phone: e.target.value }))} placeholder="Phone number" className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Notes</Label><Textarea value={callForm.notes} onChange={e => setCallForm(f => ({ ...f, notes: e.target.value }))} placeholder="Call summary..." className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Follow-up Date (optional)</Label><Input type="date" value={callForm.follow_up_date} onChange={e => setCallForm(f => ({ ...f, follow_up_date: e.target.value }))} className="rounded-xl"/></div>
+          <Button onClick={handleAddCall} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-call-btn">Log Call</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Add Contact Dialog */}
+      <Dialog open={showAddInfluencer} onOpenChange={setShowAddInfluencer}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Contact</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs font-medium">Name</Label><Input value={influencerForm.name} onChange={e => setInfluencerForm(f => ({ ...f, name: e.target.value }))} placeholder="Contact name" className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Platform</Label><Select value={influencerForm.platform} onValueChange={v => setInfluencerForm(f => ({ ...f, platform: v }))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="instagram">Instagram</SelectItem><SelectItem value="youtube">YouTube</SelectItem><SelectItem value="facebook">Facebook</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs font-medium">Followers</Label><Input type="number" value={influencerForm.followers} onChange={e => setInfluencerForm(f => ({ ...f, followers: Number(e.target.value) }))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Phone</Label><Input value={influencerForm.contact_phone} onChange={e => setInfluencerForm(f => ({ ...f, contact_phone: e.target.value }))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Niche</Label><Input value={influencerForm.niche} onChange={e => setInfluencerForm(f => ({ ...f, niche: e.target.value }))} placeholder="Beauty, Lifestyle..." className="rounded-xl"/></div>
+          <Button onClick={handleAddInfluencer} className="w-full rounded-full bg-[#A66E4E] text-white">Add Contact</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Set Goals Dialog */}
+      <Dialog open={showSetGoal} onOpenChange={setShowSetGoal}><DialogContent className="rounded-2xl" data-testid="set-goal-dialog"><DialogHeader><DialogTitle className="font-heading">Set Today's Goals</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs font-medium">Target Calls Today</Label><Input type="number" value={goalForm.target_calls} onChange={e => setGoalForm(f => ({ ...f, target_calls: Number(e.target.value) }))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Target Follow-ups Today</Label><Input type="number" value={goalForm.target_followups} onChange={e => setGoalForm(f => ({ ...f, target_followups: Number(e.target.value) }))} className="rounded-xl"/></div>
+          <Button onClick={handleSetGoal} className="w-full rounded-full bg-[#3B5249] text-white">Set Goals</Button>
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }

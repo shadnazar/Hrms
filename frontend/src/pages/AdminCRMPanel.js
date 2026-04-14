@@ -46,6 +46,8 @@ export default function AdminCRMPanel() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
   const [finLedger, setFinLedger] = useState([]);
+  const [commSummary, setCommSummary] = useState({agents:[], total_weekly:0, total_monthly:0});
+  const [commExpanded, setCommExpanded] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -92,8 +94,8 @@ export default function AdminCRMPanel() {
       setInvestments(r[7].data.investments);setHrTeam(r[8].data.hr_team);setContent(r[9].data.content);
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
       // Fetch finance data
-      try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
-        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); } catch(e) { console.error("Finance fetch:", e); }
+      try { const [fb, fl, cs] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`)]);
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +203,7 @@ export default function AdminCRMPanel() {
 
         <Tabs defaultValue="users" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
+            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"commissions",l:"Commission"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-2.5 py-1.5" data-testid={`admin-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -293,10 +295,27 @@ export default function AdminCRMPanel() {
               </div>))}
               {states.length===0&&<p className="text-[#59615D] text-sm text-center py-6">No states created yet</p>}
             </div>
-            <div className="mt-6"><h4 className="font-heading text-base font-medium mb-3">Regions ({regions.length})</h4><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{regions.map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-xl p-3"><p className="font-medium text-sm">{r.name}</p><p className="text-xs text-[#59615D]">{r.district}, {r.state} - {r.pincode}</p><div className="flex flex-wrap gap-1 mt-1">{r.areas?.map((a,i)=><Badge key={i} variant="outline" className="text-[9px]">{a}</Badge>)}</div></div>))}</div></div>
+            <div className="mt-6"><h4 className="font-heading text-base font-medium mb-3">Regions & Localities ({regions.length})</h4>
+              <div className="space-y-4">{regions.map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`region-${r.id}`}>
+                <div className="flex justify-between items-start mb-2"><div><p className="font-heading font-medium">{r.name}</p><p className="text-xs text-[#59615D]">{r.district}, {r.state} - {r.pincode}</p></div><div className="flex flex-wrap gap-1">{r.areas?.map((a,i)=><Badge key={i} variant="outline" className="text-[9px]">{a}</Badge>)}</div></div>
+                {/* Localities with agent assignment */}
+                <div className="space-y-2 mt-3">
+                  <div className="flex justify-between items-center"><p className="text-xs font-medium text-[#59615D]">Localities ({r.localities?.length || 0})</p>
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 px-2" onClick={async()=>{const name=prompt("Locality name:");if(!name)return;const type=prompt("Type (taluk/village/ward):","village");try{await axios.post(`${API}/regions/${r.id}/localities`,{name,type});toast.success("Added");fetchData();}catch{toast.error("Failed");}}} data-testid={`add-locality-${r.id}`}><Plus className="w-3 h-3 mr-0.5"/>Add</Button></div>
+                  {r.localities?.map((loc,idx)=>(
+                    <div key={idx} className="bg-[#F9F8F6] rounded-lg p-3">
+                      <div className="flex justify-between items-start">
+                        <div><p className="font-medium text-sm">{typeof loc==="string"?loc:loc.name} {typeof loc!=="string"&&loc.type&&<Badge variant="outline" className="text-[8px] ml-1 capitalize">{loc.type}</Badge>}</p></div>
+                        <Select onValueChange={async(agentId)=>{try{await axios.put(`${API}/regions/${r.id}/localities/${idx}/assign-agent`,{agent_id:agentId});toast.success("Agent assigned!");fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-6 w-32 text-[10px] rounded-lg"><SelectValue placeholder="Assign agent"/></SelectTrigger><SelectContent>{allUsers.filter(u=>u.role==="agent").map(a=><SelectItem key={a.id} value={a.id} className="text-xs">{a.name}</SelectItem>)}</SelectContent></Select>
+                      </div>
+                      {typeof loc!=="string"&&loc.agents?.length>0&&<div className="flex flex-wrap gap-1 mt-1.5">{loc.agents.map(aid=>{const ag=allUsers.find(u=>u.id===aid);return <Badge key={aid} className="bg-[#3B5249] text-white text-[9px]">{ag?.name||aid} <X className="w-2.5 h-2.5 ml-1 cursor-pointer" onClick={async(e)=>{e.stopPropagation();try{await axios.put(`${API}/regions/${r.id}/localities/${idx}/remove-agent`,{agent_id:aid});toast.success("Removed");fetchData();}catch{toast.error("Failed");}}}/></Badge>;})}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>))}</div>
+            </div>
           </div></TabsContent>
 
-          {/* ORDERS TAB */}
           {/* ORDERS TAB — full workflow */}
           <TabsContent value="orders"><div className="bg-white rounded-xl border border-[#E5E3DB] p-4 sm:p-5">
             <h3 className="font-heading text-lg font-medium mb-4">Orders ({orders.length})</h3>
@@ -360,6 +379,42 @@ export default function AdminCRMPanel() {
                   <p className="text-[10px] text-[#59615D]">{t.created_at?.slice(0,16).replace("T"," ")}</p>
                 </div>
                 <p className={`font-heading font-semibold ${t.type==="credit"?"text-[#6B8E6B]":"text-[#B75D69]"}`}>{t.type==="credit"?"+":t.type==="debit"?"-":""}Rs.{t.amount}</p>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
+
+
+          {/* COMMISSION SUMMARY TAB */}
+          <TabsContent value="commissions"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Commission Summary</h3>
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">This Week</p><p className="font-heading text-2xl font-bold text-[#D4A373]">Rs.{commSummary.total_weekly}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">This Month</p><p className="font-heading text-2xl font-bold text-[#3B5249]">Rs.{commSummary.total_monthly}</p></div>
+            </div>
+            <h4 className="font-heading text-sm font-medium mb-3">Per Agent / Telecaller Breakdown</h4>
+            {commSummary.agents?.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No commission data yet. Commissions are credited when orders are delivered.</p>:
+            <div className="space-y-3">{commSummary.agents?.map(a=>(
+              <div key={a.user_id} className="border border-[#E5E3DB] rounded-xl overflow-hidden">
+                <div className="p-4 cursor-pointer hover:bg-[#F9F8F6] transition-all" onClick={()=>setCommExpanded(commExpanded===a.user_id?null:a.user_id)} data-testid={`comm-agent-${a.user_id}`}>
+                  <div className="flex justify-between items-center">
+                    <div><p className="font-heading font-medium">{a.user_name}</p><Badge variant="outline" className="text-[9px] capitalize">{a.user_role?.replace(/_/g," ")}</Badge></div>
+                    <div className="text-right">
+                      <p className="font-heading font-semibold text-[#3B5249]">Rs.{a.total}</p>
+                      <div className="flex gap-2 text-[10px] text-[#59615D]"><span>Week: Rs.{a.weekly}</span><span>Month: Rs.{a.monthly}</span></div>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-2 text-xs">
+                    <span className="text-[#D4A373]">Pending: Rs.{a.pending}</span>
+                    <span className="text-[#6B8E6B]">Paid: Rs.{a.paid}</span>
+                  </div>
+                </div>
+                {commExpanded===a.user_id&&<div className="border-t border-[#E5E3DB] bg-[#F9F8F6] p-3 max-h-48 overflow-y-auto">
+                  <p className="text-[10px] text-[#59615D] uppercase mb-2">Order-wise Commission</p>
+                  {a.orders?.map((o,i)=>(<div key={i} className="flex justify-between text-xs py-1 border-b border-[#E5E3DB] last:border-0">
+                    <div><span className="font-mono">{o.order_id}</span> <span className="text-[#59615D]">({o.date})</span></div>
+                    <div className="flex gap-2 items-center"><span>Order: Rs.{o.order_amount}</span><span className="font-semibold text-[#3B5249]">Comm: Rs.{o.amount}</span><Badge className={`text-[8px] ${o.status==="paid"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{o.status}</Badge></div>
+                  </div>))}
+                </div>}
               </div>
             ))}</div>}
           </div></TabsContent>
