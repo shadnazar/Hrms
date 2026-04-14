@@ -529,7 +529,7 @@ async def get_all_users(current_user: dict = Depends(get_current_user)):
 
 @api_router.get("/hr-team")
 async def get_hr_team(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','sales_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','sales_manager','hr_manager']: raise HTTPException(status_code=403)
     return {"hr_team": await db.hr_team.find({}, {"_id": 0}).to_list(100)}
 
 def _create_user_factory(coll_name, id_prefix, default_pw, extra_fields=None):
@@ -557,7 +557,7 @@ api_router.add_api_route("/content-strategists", _create_user_factory("content_s
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','sales_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','sales_manager','hr_manager']: raise HTTPException(status_code=403)
     m = {"id": f"hr-{uuid.uuid4().hex[:6]}", "name": data.get("name",""), "role_title": data.get("role_title",""),
          "email": data.get("email",""), "phone": data.get("phone",""), "department": data.get("department",""),
          "salary": data.get("salary",0), "created_at": datetime.now(timezone.utc).isoformat()}
