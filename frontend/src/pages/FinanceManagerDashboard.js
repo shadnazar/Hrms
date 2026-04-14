@@ -1,0 +1,90 @@
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3 } from "lucide-react";
+
+const API = "/api";
+
+export default function FinanceManagerDashboard() {
+  const navigate = useNavigate();
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const [stats, setStats] = useState({});
+  const [expenses, setExpenses] = useState([]);
+  const [payroll, setPayroll] = useState([]);
+  const [investments, setInvestments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddInvestment, setShowAddInvestment] = useState(false);
+  const [investForm, setInvestForm] = useState({ title: "", amount: 0, source: "", date: "", notes: "" });
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [s, e, p, i] = await Promise.all([
+        axios.get(`${API}/dashboard/stats`), axios.get(`${API}/expenses`),
+        axios.get(`${API}/payroll`), axios.get(`${API}/investments`)
+      ]);
+      setStats(s.data.stats); setExpenses(e.data.expenses); setPayroll(p.data.payroll); setInvestments(i.data.investments);
+    } catch (err) { console.error(err); }
+    setLoading(false);
+  }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const approveExpense = async (id, status) => { try { await axios.put(`${API}/expenses/${id}/approve`, {status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
+  const processPayroll = async (id) => { try { await axios.put(`${API}/payroll/${id}/process`, {}); toast.success("Processed"); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddInvestment = async () => { if (!investForm.title||!investForm.amount) return toast.error("Fill fields"); try { await axios.post(`${API}/investments`, {...investForm,amount:Number(investForm.amount)}); toast.success("Added"); setShowAddInvestment(false); setInvestForm({title:"",amount:0,source:"",date:"",notes:""}); fetchData(); } catch { toast.error("Failed"); } };
+  const logout = () => { localStorage.clear(); navigate("/login"); };
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
+
+  const budgetByCategory = expenses.reduce((acc, e) => { acc[e.category] = (acc[e.category]||0) + e.amount; return acc; }, {});
+
+  return (
+    <div className="min-h-screen bg-[#F9F8F6]" data-testid="finance-manager-dashboard">
+      <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+          <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Finance Manager - {user.name}</p></div>
+          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button>
+        </div>
+      </div>
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+          {[{l:"Total Expenses",v:`Rs.${stats.total_expenses||0}`,i:IndianRupee,c:"#B75D69"},{l:"Pending",v:stats.pending_expenses||0,i:ClipboardList,c:"#D4A373"},{l:"Approved",v:`Rs.${stats.approved_expenses||0}`,i:Check,c:"#6B8E6B"},{l:"Investments",v:`Rs.${stats.total_investment||0}`,i:TrendingUp,c:"#3B5249"},{l:"Payroll Pending",v:stats.pending_payroll||0,i:CreditCard,c:"#A66E4E"}].map((s,i)=>(
+            <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3" style={{color:s.c}}/><p className="font-heading text-xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase mt-1">{s.l}</p></div>
+          ))}
+        </div>
+        <Tabs defaultValue="expenses" className="space-y-6">
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
+            {[{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"investments",l:"Investments"},{v:"budget",l:"Budget"}].map(t=>(
+              <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="expenses" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Expenses ({expenses.filter(e=>e.status==="pending").length} pending)</h3></div>
+            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Status","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id} data-testid={`expense-${e.id}`}><td className="p-4 text-sm">{e.created_at?.slice(0,10)}</td><td className="p-4 text-sm font-medium">{e.title}</td><td className="p-4"><Badge variant="outline" className="text-[10px]">{e.category}</Badge></td><td className="p-4 text-sm font-semibold">Rs.{e.amount}</td><td className="p-4 text-sm">{e.created_by_name}</td><td className="p-4"><Badge className={`text-[10px] ${e.status==="approved"?"bg-green-100 text-green-800":e.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-4">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>approveExpense(e.id,"approved")} data-testid={`approve-expense-${e.id}`}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
+          </div></TabsContent>
+          <TabsContent value="payroll" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Payroll</h3></div>
+            {payroll.length===0?<div className="p-10 text-center text-[#59615D]">No payroll records</div>:
+            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Month","Basic","Bonus","Deductions","Commission","Net","Status","Action"].map(h=><th key={h} className="text-left p-3 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-3 text-sm">{p.user_name}</td><td className="p-3"><Badge variant="outline" className="text-[10px]">{p.user_role}</Badge></td><td className="p-3 text-sm">{p.month}/{p.year}</td><td className="p-3 text-sm">Rs.{p.basic_salary}</td><td className="p-3 text-sm text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-3 text-sm text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-3 text-sm">Rs.{p.commission}</td><td className="p-3 text-sm font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-3"><Badge className={`text-[10px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-3">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table>}
+          </div></TabsContent>
+          <TabsContent value="investments" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Investments</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddInvestment(true)} data-testid="add-investment-btn"><Wallet className="w-4 h-4 mr-1"/>Add</Button></div>
+            <div className="mb-4 bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Total Investment Received</p><p className="font-heading text-3xl font-bold text-[#3B5249]">Rs.{investments.reduce((s,i)=>s+i.amount,0)}</p></div>
+            <div className="space-y-3">{investments.map(i=>(<div key={i.id} className="border border-[#E5E3DB] rounded-xl p-4 flex justify-between"><div><p className="font-medium">{i.title}</p><p className="text-xs text-[#59615D]">{i.source} | {i.date}</p>{i.notes&&<p className="text-xs text-[#59615D] mt-1">{i.notes}</p>}</div><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{i.amount}</p></div>))}</div>
+          </div></TabsContent>
+          <TabsContent value="budget" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">Budget by Category</h3>
+            {Object.keys(budgetByCategory).length===0?<p className="text-center py-8 text-[#59615D]">No expense data</p>:
+            <div className="space-y-3">{Object.entries(budgetByCategory).sort((a,b)=>b[1]-a[1]).map(([cat,amt])=>(<div key={cat} className="flex items-center justify-between border border-[#E5E3DB] rounded-xl p-4"><div className="flex items-center gap-3"><BarChart3 className="w-5 h-5 text-[#A66E4E]"/><div><p className="font-medium capitalize">{cat}</p><p className="text-xs text-[#59615D]">{expenses.filter(e=>e.category===cat).length} expenses</p></div></div><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{amt}</p></div>))}</div>}
+          </div></TabsContent>
+        </Tabs>
+      </div>
+      <Dialog open={showAddInvestment} onOpenChange={setShowAddInvestment}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Investment</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={investForm.title} onChange={e=>setInvestForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="invest-title-input"/><Input type="number" placeholder="Amount" value={investForm.amount} onChange={e=>setInvestForm(f=>({...f,amount:e.target.value}))} className="rounded-xl" data-testid="invest-amount-input"/><Input placeholder="Source" value={investForm.source} onChange={e=>setInvestForm(f=>({...f,source:e.target.value}))} className="rounded-xl"/><Input type="date" value={investForm.date} onChange={e=>setInvestForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/><Textarea placeholder="Notes" value={investForm.notes} onChange={e=>setInvestForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/><Button onClick={handleAddInvestment} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-invest-btn">Add</Button></div></DialogContent></Dialog>
+    </div>
+  );
+}

@@ -6,33 +6,26 @@ import TelecallerDashboard from "@/pages/TelecallerDashboard";
 import ManagerDashboard from "@/pages/ManagerDashboard";
 import AgentPortal from "@/pages/AgentPortal";
 import AdminCRMPanel from "@/pages/AdminCRMPanel";
+import SalesManagerDashboard from "@/pages/SalesManagerDashboard";
+import FinanceManagerDashboard from "@/pages/FinanceManagerDashboard";
 import "@/App.css";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-
-axios.defaults.baseURL = BACKEND_URL;
+axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
 axios.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
-axios.interceptors.response.use(
-  (r) => r,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.clear();
-      window.location.href = "/login";
-    }
-    return Promise.reject(error);
-  }
-);
+axios.interceptors.response.use(r => r, error => {
+  if (error.response?.status === 401) { localStorage.clear(); window.location.href = "/login"; }
+  return Promise.reject(error);
+});
 
 function ProtectedRoute({ children, allowedRoles }) {
   const token = localStorage.getItem("token");
   const user = JSON.parse(localStorage.getItem("user") || "null");
   if (!token || !user) return <Navigate to="/login" />;
-  if (allowedRoles && !allowedRoles.includes(user.role))
-    return <Navigate to="/login" />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/login" />;
   return children;
 }
 
@@ -42,9 +35,11 @@ function App() {
       <Routes>
         <Route path="/login" element={<UniversalLogin />} />
         <Route path="/telecaller" element={<ProtectedRoute allowedRoles={["telecaller"]}><TelecallerDashboard /></ProtectedRoute>} />
-        <Route path="/manager" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerDashboard /></ProtectedRoute>} />
+        <Route path="/manager" element={<ProtectedRoute allowedRoles={["district_manager"]}><ManagerDashboard /></ProtectedRoute>} />
         <Route path="/agent" element={<ProtectedRoute allowedRoles={["agent"]}><AgentPortal /></ProtectedRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute allowedRoles={["admin"]}><AdminCRMPanel /></ProtectedRoute>} />
+        <Route path="/sales-manager" element={<ProtectedRoute allowedRoles={["sales_manager"]}><SalesManagerDashboard /></ProtectedRoute>} />
+        <Route path="/finance" element={<ProtectedRoute allowedRoles={["finance_manager"]}><FinanceManagerDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
       <Toaster richColors position="top-right" />

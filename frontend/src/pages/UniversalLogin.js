@@ -9,8 +9,7 @@ import { Loader2, Eye, EyeOff, KeyRound, ArrowLeft } from "lucide-react";
 
 const API = "/api";
 const BG_IMAGE = "https://images.unsplash.com/photo-1672919122361-4b9151167439?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxrZXJhbGElMjBuYXR1cmUlMjBhZXN0aGV0aWN8ZW58MHx8fHwxNzc2MTY1MDk3fDA&ixlib=rb-4.1.0&q=85";
-
-const ROLE_ROUTES = { admin: "/dashboard", telecaller: "/telecaller", manager: "/manager", agent: "/agent" };
+const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance" };
 
 export default function UniversalLogin() {
   const navigate = useNavigate();
@@ -33,11 +32,8 @@ export default function UniversalLogin() {
       localStorage.setItem("user", JSON.stringify(data.user));
       toast.success(`Welcome, ${data.user.name || data.user.email}!`);
       navigate(ROLE_ROUTES[data.user.role] || "/login");
-    } catch (err) {
-      toast.error(err.response?.data?.detail || "Login failed");
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) { toast.error(err.response?.data?.detail || "Login failed"); }
+    finally { setLoading(false); }
   };
 
   const handleReset = async (e) => {
@@ -46,15 +42,10 @@ export default function UniversalLogin() {
     setResetLoading(true);
     try {
       await axios.post(`${API}/auth/reset-password`, { email: resetEmail, new_password: newPassword });
-      toast.success("Password reset successful! Please login.");
-      setShowReset(false);
-      setResetEmail("");
-      setNewPassword("");
-    } catch (err) {
-      toast.error(err.response?.data?.detail || "Reset failed");
-    } finally {
-      setResetLoading(false);
-    }
+      toast.success("Password reset successful!");
+      setShowReset(false); setResetEmail(""); setNewPassword("");
+    } catch (err) { toast.error(err.response?.data?.detail || "Reset failed"); }
+    finally { setResetLoading(false); }
   };
 
   return (
@@ -69,44 +60,25 @@ export default function UniversalLogin() {
             </h1>
             <p className="text-sm text-[#59615D] mt-2 uppercase tracking-[0.2em]">CRM Platform</p>
           </div>
-
           {!showReset ? (
             <form onSubmit={handleLogin} className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-[#2C3531] text-sm font-medium">Email</Label>
-                <Input
-                  id="email" type="email" value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@celestaglow.com"
-                  className="rounded-xl border-[#E5E3DB] focus:ring-[#3B5249] bg-white/80"
-                  data-testid="login-email-input"
-                />
+                <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@celestaglow.com" className="rounded-xl border-[#E5E3DB] bg-white/80" data-testid="login-email-input" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password" className="text-[#2C3531] text-sm font-medium">Password</Label>
                 <div className="relative">
-                  <Input
-                    id="password" type={showPassword ? "text" : "password"} value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    className="rounded-xl border-[#E5E3DB] focus:ring-[#3B5249] bg-white/80 pr-10"
-                    data-testid="login-password-input"
-                  />
-                  <button type="button" onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#59615D] hover:text-[#3B5249]"
-                    data-testid="toggle-password-visibility">
+                  <Input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter password" className="rounded-xl border-[#E5E3DB] bg-white/80 pr-10" data-testid="login-password-input" />
+                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#59615D]" data-testid="toggle-password-visibility">
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
-              <Button type="submit" disabled={loading}
-                className="w-full rounded-full bg-[#3B5249] hover:bg-[#4F6B60] text-white h-11 transition-all duration-300"
-                data-testid="login-submit-btn">
+              <Button type="submit" disabled={loading} className="w-full rounded-full bg-[#3B5249] hover:bg-[#4F6B60] text-white h-11" data-testid="login-submit-btn">
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign In"}
               </Button>
-              <button type="button" onClick={() => setShowReset(true)}
-                className="w-full text-center text-sm text-[#A66E4E] hover:text-[#3B5249] transition-colors"
-                data-testid="forgot-password-link">
+              <button type="button" onClick={() => setShowReset(true)} className="w-full text-center text-sm text-[#A66E4E] hover:text-[#3B5249]" data-testid="forgot-password-link">
                 <KeyRound className="w-3.5 h-3.5 inline mr-1" />Forgot Password?
               </button>
             </form>
@@ -114,25 +86,17 @@ export default function UniversalLogin() {
             <form onSubmit={handleReset} className="space-y-5 animate-fade-in">
               <h3 className="font-heading text-xl font-medium text-[#2C3531]">Reset Password</h3>
               <div className="space-y-2">
-                <Label className="text-[#2C3531] text-sm">Email Address</Label>
-                <Input type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="your@email.com" className="rounded-xl border-[#E5E3DB] bg-white/80"
-                  data-testid="reset-email-input" />
+                <Label className="text-sm">Email</Label>
+                <Input type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} placeholder="your@email.com" className="rounded-xl border-[#E5E3DB] bg-white/80" data-testid="reset-email-input" />
               </div>
               <div className="space-y-2">
-                <Label className="text-[#2C3531] text-sm">New Password</Label>
-                <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New password" className="rounded-xl border-[#E5E3DB] bg-white/80"
-                  data-testid="reset-password-input" />
+                <Label className="text-sm">New Password</Label>
+                <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password" className="rounded-xl border-[#E5E3DB] bg-white/80" data-testid="reset-password-input" />
               </div>
-              <Button type="submit" disabled={resetLoading}
-                className="w-full rounded-full bg-[#A66E4E] hover:bg-[#B88262] text-white h-11"
-                data-testid="reset-submit-btn">
+              <Button type="submit" disabled={resetLoading} className="w-full rounded-full bg-[#A66E4E] hover:bg-[#B88262] text-white h-11" data-testid="reset-submit-btn">
                 {resetLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Reset Password"}
               </Button>
-              <button type="button" onClick={() => setShowReset(false)}
-                className="w-full text-center text-sm text-[#59615D] hover:text-[#3B5249]"
-                data-testid="back-to-login-btn">
+              <button type="button" onClick={() => setShowReset(false)} className="w-full text-center text-sm text-[#59615D]" data-testid="back-to-login-btn">
                 <ArrowLeft className="w-3.5 h-3.5 inline mr-1" />Back to Login
               </button>
             </form>

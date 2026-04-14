@@ -218,7 +218,7 @@ class CelestaGlowAPITester:
             "PUT",
             f"orders/{self.test_order_id}/approve",
             200,
-            token=self.tokens.get('manager')
+            token=self.tokens.get('district_manager')
         )
         if success and 'commission' in response:
             commission = response['commission']
@@ -250,7 +250,7 @@ class CelestaGlowAPITester:
             "GET",
             "orders/pending",
             200,
-            token=self.tokens.get('manager')
+            token=self.tokens.get('district_manager')
         )
         return success
 
@@ -265,18 +265,245 @@ class CelestaGlowAPITester:
         )
         return success
 
+    def test_fund_requests(self):
+        """Test fund request workflow"""
+        # Create fund request as telecaller
+        fund_data = {
+            "amount": 5000,
+            "reason": "Marketing materials for lead generation",
+            "category": "marketing"
+        }
+        success, response = self.run_test(
+            "Create Fund Request",
+            "POST",
+            "fund-requests",
+            200,
+            data=fund_data,
+            token=self.tokens.get('telecaller')
+        )
+        if success and 'fund_request' in response:
+            fund_id = response['fund_request']['id']
+            print(f"   Created fund request: {fund_id}")
+            
+            # Approve fund request as district manager
+            approve_success, _ = self.run_test(
+                "Approve Fund Request",
+                "PUT",
+                f"fund-requests/{fund_id}/approve",
+                200,
+                data={"status": "approved"},
+                token=self.tokens.get('district_manager')
+            )
+            return approve_success
+        return False
+
+    def test_expenses(self):
+        """Test expense management"""
+        expense_data = {
+            "title": "Office Supplies",
+            "amount": 2500,
+            "category": "office",
+            "description": "Stationery and printing materials"
+        }
+        success, response = self.run_test(
+            "Create Expense",
+            "POST",
+            "expenses",
+            200,
+            data=expense_data,
+            token=self.tokens.get('admin')
+        )
+        if success and 'expense' in response:
+            expense_id = response['expense']['id']
+            print(f"   Created expense: {expense_id}")
+            
+            # Approve expense as finance manager
+            approve_success, _ = self.run_test(
+                "Approve Expense",
+                "PUT",
+                f"expenses/{expense_id}/approve",
+                200,
+                data={"status": "approved"},
+                token=self.tokens.get('finance_manager')
+            )
+            return approve_success
+        return False
+
+    def test_payroll(self):
+        """Test payroll management"""
+        payroll_data = {
+            "user_id": self.users.get('telecaller', {}).get('id', 'tc-001'),
+            "user_name": "Priya Nair",
+            "user_role": "telecaller",
+            "month": "January",
+            "year": "2025",
+            "basic_salary": 25000,
+            "bonus": 5000,
+            "deductions": 2000,
+            "commission": 3000
+        }
+        success, response = self.run_test(
+            "Create Payroll Record",
+            "POST",
+            "payroll",
+            200,
+            data=payroll_data,
+            token=self.tokens.get('admin')
+        )
+        if success and 'payroll' in response:
+            payroll_id = response['payroll']['id']
+            print(f"   Created payroll: {payroll_id}")
+            
+            # Process payroll as finance manager
+            process_success, _ = self.run_test(
+                "Process Payroll",
+                "PUT",
+                f"payroll/{payroll_id}/process",
+                200,
+                data={"proof_path": "payroll_proof.pdf"},
+                token=self.tokens.get('finance_manager')
+            )
+            return process_success
+        return False
+
+    def test_tasks(self):
+        """Test task management"""
+        task_data = {
+            "title": "Follow up with high-priority leads",
+            "description": "Contact all leads marked as high priority from last week",
+            "assigned_to": self.users.get('telecaller', {}).get('id', 'tc-001'),
+            "assigned_to_name": "Priya Nair",
+            "assigned_to_role": "telecaller",
+            "priority": "high",
+            "due_date": "2025-01-20"
+        }
+        success, response = self.run_test(
+            "Create Task",
+            "POST",
+            "tasks",
+            200,
+            data=task_data,
+            token=self.tokens.get('sales_manager')
+        )
+        if success and 'task' in response:
+            task_id = response['task']['id']
+            print(f"   Created task: {task_id}")
+            return True
+        return False
+
+    def test_instructions(self):
+        """Test instruction management"""
+        instruction_data = {
+            "title": "New Product Launch Guidelines",
+            "content": "Follow these steps when introducing the new SPF 60 sunscreen to customers...",
+            "category": "product",
+            "target_role": "telecaller"
+        }
+        success, response = self.run_test(
+            "Create Instruction",
+            "POST",
+            "instructions",
+            200,
+            data=instruction_data,
+            token=self.tokens.get('sales_manager')
+        )
+        if success and 'instruction' in response:
+            instruction_id = response['instruction']['id']
+            print(f"   Created instruction: {instruction_id}")
+            return True
+        return False
+
+    def test_contacts(self):
+        """Test contact management"""
+        contact_data = {
+            "name": "Influencer Maya",
+            "phone": "9876543210",
+            "email": "maya@example.com",
+            "type": "influencer",
+            "notes": "Beauty blogger with 50K followers"
+        }
+        success, response = self.run_test(
+            "Create Contact",
+            "POST",
+            "contacts",
+            200,
+            data=contact_data,
+            token=self.tokens.get('sales_manager')
+        )
+        if success and 'contact' in response:
+            contact_id = response['contact']['id']
+            print(f"   Created contact: {contact_id}")
+            return True
+        return False
+
+    def test_investments(self):
+        """Test investment tracking"""
+        investment_data = {
+            "title": "Digital Marketing Campaign Q1",
+            "amount": 50000,
+            "source": "marketing_budget",
+            "date": "2025-01-15",
+            "notes": "Investment in social media advertising and influencer partnerships"
+        }
+        success, response = self.run_test(
+            "Create Investment",
+            "POST",
+            "investments",
+            200,
+            data=investment_data,
+            token=self.tokens.get('admin')
+        )
+        if success and 'investment' in response:
+            investment_id = response['investment']['id']
+            print(f"   Created investment: {investment_id}")
+            return True
+        return False
+
+    def test_profile_earnings(self):
+        """Test profile with earnings data"""
+        success, response = self.run_test(
+            "Get Profile with Earnings",
+            "GET",
+            "profile",
+            200,
+            token=self.tokens.get('telecaller')
+        )
+        if success and 'earnings' in response:
+            earnings = response['earnings']
+            print(f"   Earnings data: {earnings}")
+            return True
+        return False
+
+    def test_ai_generate_localities(self):
+        """Test AI locality generation"""
+        success, response = self.run_test(
+            "AI Generate Localities",
+            "POST",
+            "ai/generate-localities",
+            200,
+            data={"district": "Kottayam"},
+            token=self.tokens.get('district_manager')
+        )
+        if success and 'localities' in response:
+            localities = response['localities']
+            print(f"   Generated {len(localities)} localities")
+            return True
+        return False
+
 def main():
     print("🚀 Starting Celesta Glow CRM API Tests")
     print("=" * 50)
     
     tester = CelestaGlowAPITester()
     
-    # Test credentials from the review request
+    # Test credentials from the review request - all 6 roles
     test_accounts = [
         ("admin@celestaglow.com", "admin123", "admin"),
-        ("manager1@celestaglow.com", "mgr123", "manager"),
+        ("salesmanager@celestaglow.com", "sm123", "sales_manager"),
+        ("manager1@celestaglow.com", "mgr123", "district_manager"),
         ("telecaller1@celestaglow.com", "tc123", "telecaller"),
-        ("agent1@celestaglow.com", "agent123", "agent")
+        ("agent1@celestaglow.com", "agent123", "agent"),
+        ("finance@celestaglow.com", "fin123", "finance_manager")
     ]
     
     # Test authentication for all roles
@@ -299,7 +526,7 @@ def main():
     # Test dashboard stats for each role
     print("\n📋 DASHBOARD STATS TESTS")
     print("-" * 30)
-    for role in ["admin", "manager", "telecaller", "agent"]:
+    for role in ["admin", "sales_manager", "district_manager", "telecaller", "agent", "finance_manager"]:
         tester.test_dashboard_stats(role)
     
     # Test lead and order workflow
@@ -316,6 +543,19 @@ def main():
     tester.test_get_pending_orders()
     tester.test_get_commissions()
     tester.test_ai_parse_lead()
+    
+    # Test new expanded features
+    print("\n📋 EXPANDED FEATURES TESTS")
+    print("-" * 30)
+    tester.test_fund_requests()
+    tester.test_expenses()
+    tester.test_payroll()
+    tester.test_tasks()
+    tester.test_instructions()
+    tester.test_contacts()
+    tester.test_investments()
+    tester.test_profile_earnings()
+    tester.test_ai_generate_localities()
     
     # Print results
     print("\n" + "=" * 50)
