@@ -1,3 +1,4 @@
+import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import axios from "axios";
@@ -33,7 +34,22 @@ function ProtectedRoute({ children, allowedRoles }) {
   return children;
 }
 
+function useHideBadge() {
+  React.useEffect(() => {
+    const hide = () => {
+      const badge = document.getElementById('emergent-badge');
+      if (badge) badge.remove();
+    };
+    hide();
+    const t = setInterval(hide, 500);
+    const obs = new MutationObserver(hide);
+    obs.observe(document.body, { childList: true });
+    return () => { obs.disconnect(); clearInterval(t); };
+  }, []);
+}
+
 function App() {
+  useHideBadge();
   return (
     <BrowserRouter>
       <Routes>

@@ -4,11 +4,13 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, FileText, Loader2, Upload, Link, User } from "lucide-react";
+import { LogOut, FileText, Loader2, Upload, Link, Video, Film, UserCheck } from "lucide-react";
 
 const API = "/api";
 
@@ -19,9 +21,11 @@ export default function ContentStrategistDashboard() {
   const [loading, setLoading] = useState(true);
   const [showScript, setShowScript] = useState(false);
   const [showDeliver, setShowDeliver] = useState(false);
+  const [showForward, setShowForward] = useState(false);
   const [selected, setSelected] = useState(null);
   const [script, setScript] = useState("");
   const [deliveryLink, setDeliveryLink] = useState("");
+  const [forwardForm, setForwardForm] = useState({ videographer_name: "", editor_name: "", production_notes: "" });
 
   const fetchData = useCallback(async () => {
     try {
@@ -42,8 +46,20 @@ export default function ContentStrategistDashboard() {
     try { await axios.put(`${API}/content-briefs/${selected.id}`, { delivery_link: deliveryLink, status: "completed" }); toast.success("Delivered!"); setShowDeliver(false); setDeliveryLink(""); fetchData(); } catch { toast.error("Failed"); }
   };
 
-  const forwardToProduction = async (brief) => {
-    try { await axios.put(`${API}/content-briefs/${brief.id}`, { status: "in_production" }); toast.success("Forwarded to production!"); fetchData(); } catch { toast.error("Failed"); }
+  const handleForwardToProduction = async () => {
+    if (!selected) return;
+    try {
+      await axios.put(`${API}/content-briefs/${selected.id}`, {
+        status: "in_production",
+        videographer_name: forwardForm.videographer_name,
+        editor_name: forwardForm.editor_name,
+        production_notes: forwardForm.production_notes
+      });
+      toast.success("Forwarded to production!");
+      setShowForward(false);
+      setForwardForm({ videographer_name: "", editor_name: "", production_notes: "" });
+      fetchData();
+    } catch { toast.error("Failed"); }
   };
 
   const logout = () => { localStorage.clear(); navigate("/login"); };
@@ -57,29 +73,28 @@ export default function ContentStrategistDashboard() {
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="content-strategist-dashboard">
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Content Strategist - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+          <div><h1 className="font-heading text-xl sm:text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Content Strategist - {user.name}</p></div>
+          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1 sm:mr-2"/>Logout</Button>
         </div>
       </div>
-      <div className="max-w-7xl mx-auto px-6 py-6">
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><p className="font-heading text-2xl font-semibold text-[#D4A373]">{pending.length}</p><p className="text-xs text-[#59615D] uppercase mt-1">Pending Briefs</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><p className="font-heading text-2xl font-semibold text-[#3B5249]">{scripted.length}</p><p className="text-xs text-[#59615D] uppercase mt-1">Scripted</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><p className="font-heading text-2xl font-semibold text-[#A66E4E]">{inProduction.length}</p><p className="text-xs text-[#59615D] uppercase mt-1">In Production</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><p className="font-heading text-2xl font-semibold text-[#6B8E6B]">{completed.length}</p><p className="text-xs text-[#59615D] uppercase mt-1">Completed</p></div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#D4A373]">{pending.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">Pending Briefs</p></div>
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#3B5249]">{scripted.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">Scripted</p></div>
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#A66E4E]">{inProduction.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">In Production</p></div>
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#6B8E6B]">{completed.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">Completed</p></div>
         </div>
 
         <Tabs defaultValue="pending" className="space-y-6">
-          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
             {[{v:"pending",l:`Pending (${pending.length})`},{v:"scripted",l:`Scripted (${scripted.length})`},{v:"production",l:`Production (${inProduction.length})`},{v:"completed",l:`Done (${completed.length})`}].map(t=>(
-              <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
+              <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] sm:text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3 sm:px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
 
           {/* Pending - Write Script */}
-          <TabsContent value="pending" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">Pending Briefs - Write Scripts</h3>
+          <TabsContent value="pending"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><h3 className="font-heading text-base sm:text-lg font-medium mb-4">Pending Briefs - Write Scripts</h3>
             {pending.length===0?<p className="text-center py-8 text-[#59615D]">No pending briefs</p>:
             <div className="space-y-4">{pending.map(b=>(<div key={b.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`brief-${b.id}`}>
               <div className="flex justify-between items-start mb-2"><div><p className="font-heading font-medium">{b.title}</p><p className="text-xs text-[#A66E4E]">{b.pillar_name} | {b.content_type}</p></div><Badge className="bg-yellow-100 text-yellow-800 text-[10px]">PENDING</Badge></div>
@@ -89,34 +104,44 @@ export default function ContentStrategistDashboard() {
             </div>))}</div>}
           </div></TabsContent>
 
-          {/* Scripted - Forward to Production */}
-          <TabsContent value="scripted" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">Scripted - Forward to Production</h3>
+          {/* Scripted - Forward to Production with Videographer/Editor Assignment */}
+          <TabsContent value="scripted"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><h3 className="font-heading text-base sm:text-lg font-medium mb-4">Scripted - Assign to Production Team</h3>
             {scripted.length===0?<p className="text-center py-8 text-[#59615D]">No scripted briefs</p>:
             <div className="space-y-4">{scripted.map(b=>(<div key={b.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`scripted-${b.id}`}>
               <div className="flex justify-between"><p className="font-heading font-medium">{b.title}</p><Badge className="bg-blue-100 text-blue-800 text-[10px]">SCRIPTED</Badge></div>
               <p className="text-xs text-[#A66E4E]">{b.content_type}</p>
-              <div className="bg-[#F9F8F6] rounded-lg p-2 mt-2"><p className="text-xs font-medium">Script:</p><p className="text-xs whitespace-pre-wrap">{b.script}</p></div>
-              <Button size="sm" className="mt-3 rounded-full bg-[#A66E4E] text-white" onClick={()=>forwardToProduction(b)} data-testid={`forward-${b.id}`}><Upload className="w-3 h-3 mr-1"/>Forward to Production</Button>
+              <div className="bg-[#F9F8F6] rounded-lg p-2 mt-2"><p className="text-xs font-medium">Script:</p><p className="text-xs whitespace-pre-wrap line-clamp-3">{b.script}</p></div>
+              <Button size="sm" className="mt-3 rounded-full bg-[#A66E4E] text-white" onClick={()=>{setSelected(b);setForwardForm({videographer_name:b.videographer_name||"",editor_name:b.editor_name||"",production_notes:b.production_notes||""});setShowForward(true);}} data-testid={`forward-${b.id}`}><Film className="w-3 h-3 mr-1"/>Assign & Forward</Button>
             </div>))}</div>}
           </div></TabsContent>
 
-          {/* In Production - Upload Deliverable */}
-          <TabsContent value="production" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">In Production - Upload Deliverables</h3>
+          {/* In Production - Shows videographer/editor + Upload Deliverable */}
+          <TabsContent value="production"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><h3 className="font-heading text-base sm:text-lg font-medium mb-4">In Production - Upload Deliverables</h3>
             {inProduction.length===0?<p className="text-center py-8 text-[#59615D]">Nothing in production</p>:
             <div className="space-y-4">{inProduction.map(b=>(<div key={b.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`production-${b.id}`}>
               <div className="flex justify-between"><p className="font-heading font-medium">{b.title}</p><Badge className="bg-purple-100 text-purple-800 text-[10px]">IN PRODUCTION</Badge></div>
               <p className="text-xs text-[#A66E4E]">{b.content_type} | Due: {b.due_date}</p>
-              <Button size="sm" className="mt-3 rounded-full bg-[#3B5249] text-white" onClick={()=>{setSelected(b);setShowDeliver(true);}} data-testid={`deliver-${b.id}`}><Link className="w-3 h-3 mr-1"/>Upload Link</Button>
+              {/* Videographer/Editor Info */}
+              <div className="flex flex-wrap gap-2 mt-2">
+                {b.videographer_name && <div className="flex items-center gap-1 bg-[#F9F8F6] rounded-lg px-2 py-1"><Video className="w-3 h-3 text-[#3B5249]"/><span className="text-xs"><span className="text-[#59615D]">Videographer:</span> <span className="font-medium">{b.videographer_name}</span></span></div>}
+                {b.editor_name && <div className="flex items-center gap-1 bg-[#F9F8F6] rounded-lg px-2 py-1"><Film className="w-3 h-3 text-[#A66E4E]"/><span className="text-xs"><span className="text-[#59615D]">Editor:</span> <span className="font-medium">{b.editor_name}</span></span></div>}
+              </div>
+              {b.production_notes && <p className="text-xs text-[#59615D] mt-1 italic">Notes: {b.production_notes}</p>}
+              <Button size="sm" className="mt-3 rounded-full bg-[#3B5249] text-white" onClick={()=>{setSelected(b);setDeliveryLink(b.delivery_link||"");setShowDeliver(true);}} data-testid={`deliver-${b.id}`}><Link className="w-3 h-3 mr-1"/>Upload Video Link</Button>
             </div>))}</div>}
           </div></TabsContent>
 
           {/* Completed */}
-          <TabsContent value="completed" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">Completed</h3>
+          <TabsContent value="completed"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><h3 className="font-heading text-base sm:text-lg font-medium mb-4">Completed</h3>
             {completed.length===0?<p className="text-center py-8 text-[#59615D]">No completed content</p>:
             <div className="space-y-3">{completed.map(b=>(<div key={b.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`completed-${b.id}`}>
               <div className="flex justify-between"><p className="font-heading font-medium">{b.title}</p><Badge className="bg-green-100 text-green-800 text-[10px]">COMPLETED</Badge></div>
               <p className="text-xs text-[#A66E4E]">{b.content_type} | {b.pillar_name}</p>
-              {b.delivery_link&&<a href={b.delivery_link} target="_blank" rel="noreferrer" className="text-xs text-[#3B5249] underline mt-1 inline-flex items-center"><Link className="w-3 h-3 mr-1"/>View</a>}
+              <div className="flex flex-wrap gap-2 mt-2">
+                {b.videographer_name && <span className="text-xs text-[#59615D]"><Video className="w-3 h-3 inline mr-0.5"/>Videographer: {b.videographer_name}</span>}
+                {b.editor_name && <span className="text-xs text-[#59615D]"><Film className="w-3 h-3 inline mr-0.5"/>Editor: {b.editor_name}</span>}
+              </div>
+              {b.delivery_link&&<a href={b.delivery_link} target="_blank" rel="noreferrer" className="text-xs text-[#3B5249] underline mt-2 inline-flex items-center" data-testid={`view-link-${b.id}`}><Link className="w-3 h-3 mr-1"/>View Deliverable</a>}
             </div>))}</div>}
           </div></TabsContent>
         </Tabs>
@@ -131,10 +156,42 @@ export default function ContentStrategistDashboard() {
         </div>
       </DialogContent></Dialog>
 
-      {/* Deliver Dialog */}
-      <Dialog open={showDeliver} onOpenChange={setShowDeliver}><DialogContent className="rounded-2xl" data-testid="deliver-dialog"><DialogHeader><DialogTitle className="font-heading">Upload Deliverable - {selected?.title}</DialogTitle></DialogHeader>
+      {/* Forward to Production Dialog - Assign Videographer & Editor */}
+      <Dialog open={showForward} onOpenChange={setShowForward}><DialogContent className="rounded-2xl" data-testid="forward-production-dialog"><DialogHeader><DialogTitle className="font-heading">Assign Production Team - {selected?.title}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <Input placeholder="Delivery Link (Google Drive, Dropbox, etc.)" value={deliveryLink} onChange={e=>setDeliveryLink(e.target.value)} className="rounded-xl" data-testid="delivery-link-input"/>
+          <div className="bg-[#F9F8F6] rounded-xl p-3">
+            <p className="text-xs font-medium">Script Preview:</p>
+            <p className="text-xs text-[#59615D] line-clamp-4 whitespace-pre-wrap">{selected?.script}</p>
+          </div>
+          <div>
+            <Label className="text-xs flex items-center gap-1"><Video className="w-3 h-3"/>Videographer Name</Label>
+            <Input value={forwardForm.videographer_name} onChange={e=>setForwardForm(f=>({...f,videographer_name:e.target.value}))} placeholder="Assign videographer..." className="rounded-xl" data-testid="videographer-input"/>
+          </div>
+          <div>
+            <Label className="text-xs flex items-center gap-1"><Film className="w-3 h-3"/>Editor Name</Label>
+            <Input value={forwardForm.editor_name} onChange={e=>setForwardForm(f=>({...f,editor_name:e.target.value}))} placeholder="Assign editor..." className="rounded-xl" data-testid="editor-input"/>
+          </div>
+          <div>
+            <Label className="text-xs">Production Notes</Label>
+            <Textarea value={forwardForm.production_notes} onChange={e=>setForwardForm(f=>({...f,production_notes:e.target.value}))} placeholder="Specific instructions for the production team..." className="rounded-xl" data-testid="production-notes-input"/>
+          </div>
+          <Button onClick={handleForwardToProduction} className="w-full rounded-full bg-[#A66E4E] text-white" data-testid="submit-forward-btn"><UserCheck className="w-4 h-4 mr-1"/>Assign & Forward to Production</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Deliver Dialog - Upload Video Link */}
+      <Dialog open={showDeliver} onOpenChange={setShowDeliver}><DialogContent className="rounded-2xl" data-testid="deliver-dialog"><DialogHeader><DialogTitle className="font-heading">Upload Video Link - {selected?.title}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          {selected?.videographer_name && <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs">
+            <div className="flex gap-3">
+              {selected.videographer_name && <p><Video className="w-3 h-3 inline mr-1"/>Videographer: <b>{selected.videographer_name}</b></p>}
+              {selected.editor_name && <p><Film className="w-3 h-3 inline mr-1"/>Editor: <b>{selected.editor_name}</b></p>}
+            </div>
+          </div>}
+          <div>
+            <Label className="text-xs">Delivery Link (Google Drive, YouTube, Dropbox)</Label>
+            <Input placeholder="https://drive.google.com/..." value={deliveryLink} onChange={e=>setDeliveryLink(e.target.value)} className="rounded-xl" data-testid="delivery-link-input"/>
+          </div>
           <Button onClick={handleDeliver} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-delivery-btn">Mark as Delivered</Button>
         </div>
       </DialogContent></Dialog>

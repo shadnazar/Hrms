@@ -65,49 +65,51 @@ export default function AgentPortal() {
 
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="agent-portal">
-      <div className="bg-[#3B5249] text-white px-6 py-6">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div><p className="text-xs uppercase tracking-[0.2em] text-white/70">Field Agent</p><h2 className="font-heading text-2xl font-medium">{user.name}</h2><div className="flex items-center gap-1 mt-1 text-white/80 text-sm"><MapPin className="w-3.5 h-3.5"/>{user.area}, {user.district}</div></div>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="icon" onClick={()=>setShowProfile(true)} className="text-white hover:bg-white/20 rounded-full" data-testid="profile-btn"><User className="w-5 h-5"/></Button>
-            <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full" data-testid="logout-btn"><LogOut className="w-5 h-5"/></Button>
+      <div className="max-w-lg mx-auto sm:max-w-7xl">
+        <div className="bg-[#3B5249] text-white px-4 sm:px-6 py-5 sm:rounded-b-3xl">
+          <div className="flex items-center justify-between">
+            <div><p className="text-[10px] sm:text-xs uppercase tracking-[0.2em] text-white/70">Field Agent</p><h2 className="font-heading text-lg sm:text-2xl font-medium">{user.name}</h2><div className="flex items-center gap-1 mt-1 text-white/80 text-xs sm:text-sm"><MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5"/>{user.area}, {user.district}</div></div>
+            <div className="flex gap-1 sm:gap-2">
+              <Button variant="ghost" size="icon" onClick={()=>setShowProfile(true)} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="profile-btn"><User className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
+              <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="logout-btn"><LogOut className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="max-w-7xl mx-auto px-6 py-6">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all" data-testid="stat-total-sales"><IndianRupee className="w-5 h-5 text-[#3B5249] mb-2"/><p className="font-heading text-2xl font-semibold">Rs.{stats.total_sales||0}</p><p className="text-xs text-[#59615D] uppercase">Sales</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all" data-testid="stat-commission"><TrendingUp className="w-5 h-5 text-[#6B8E6B] mb-2"/><p className="font-heading text-2xl font-semibold">Rs.{stats.total_commission||0}</p><p className="text-xs text-[#59615D] uppercase">Commission</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><ShoppingBag className="w-5 h-5 text-[#A66E4E] mb-2"/><p className="font-heading text-2xl font-semibold">{stats.total_orders||0}</p><p className="text-xs text-[#59615D] uppercase">Orders</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><RefreshCw className="w-5 h-5 text-[#D4A373] mb-2"/><p className="font-heading text-2xl font-semibold">{stats.repeat_visits||0}</p><p className="text-xs text-[#59615D] uppercase">Repeat Visits</p></div>
-          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><ClipboardList className="w-5 h-5 text-[#B75D69] mb-2"/><p className="font-heading text-2xl font-semibold">{stats.pending_tasks||0}</p><p className="text-xs text-[#59615D] uppercase">Tasks</p></div>
-        </div>
-        {/* Commission Breakdown */}
-        <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 mb-6">
-          <h3 className="font-heading text-lg font-medium mb-3">Commission</h3>
-          <div className="grid grid-cols-3 gap-4">
-            <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Pending</p><p className="font-heading text-xl font-semibold text-[#D4A373]">Rs.{commission.total_pending}</p></div>
-            <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Approved</p><p className="font-heading text-xl font-semibold text-[#3B5249]">Rs.{commission.total_approved}</p></div>
-            <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Paid</p><p className="font-heading text-xl font-semibold text-[#6B8E6B]">Rs.{commission.total_paid}</p></div>
+        <div className="px-4 sm:px-6 py-4 sm:py-6">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 sm:gap-4 mb-6 sm:mb-8">
+            <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all" data-testid="stat-total-sales"><IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-[#3B5249] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">Rs.{stats.total_sales||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Sales</p></div>
+            <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all" data-testid="stat-commission"><TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-[#6B8E6B] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">Rs.{stats.total_commission||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Comm.</p></div>
+            <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all"><ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 text-[#A66E4E] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">{stats.total_orders||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Orders</p></div>
+            <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all hidden sm:block"><RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 text-[#D4A373] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">{stats.repeat_visits||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Repeat</p></div>
+            <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all hidden sm:block"><ClipboardList className="w-4 h-4 sm:w-5 sm:h-5 text-[#B75D69] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">{stats.pending_tasks||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Tasks</p></div>
           </div>
-        </div>
-        {/* Actions */}
-        <div className="grid grid-cols-2 gap-4 mb-6">
-          <Button className="h-14 rounded-2xl bg-[#3B5249] hover:bg-[#4F6B60] text-white" onClick={()=>setShowOrder(true)} data-testid="create-order-btn"><Plus className="w-5 h-5 mr-2"/>Home Visit Order</Button>
-          <Button className="h-14 rounded-2xl bg-[#A66E4E] hover:bg-[#B88262] text-white" onClick={()=>setShowFundRequest(true)} data-testid="fund-request-btn"><Wallet className="w-5 h-5 mr-2"/>Fund Request</Button>
-        </div>
-        {/* Pending Tasks */}
-        {pendingTasks.length > 0 && <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 mb-6"><h3 className="font-heading text-lg font-medium mb-3">Tasks ({pendingTasks.length})</h3>
-          {pendingTasks.map(t => (<div key={t.id} className="border border-[#E5E3DB] rounded-xl p-3 mb-2" data-testid={`task-${t.id}`}><div className="flex justify-between items-start"><div><p className="font-medium text-sm">{t.title}</p><p className="text-xs text-[#59615D] mt-1">{t.description}</p>{t.due_date && <p className="text-xs text-[#A66E4E]">Due: {t.due_date}</p>}</div><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={async()=>{await axios.put(`${API}/tasks/${t.id}`,{status:"completed"});toast.success("Done!");fetchData();}}>Done</Button></div></div>))}
-        </div>}
-        {/* Products */}
-        <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 mb-6"><h3 className="font-heading text-lg font-medium mb-4">Product Catalog</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{products.map(p=>(<div key={p.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`product-${p.id}`}><div className="flex justify-between"><div><p className="font-medium text-sm">{p.name}</p><Badge variant="outline" className="text-[10px] mt-1">{p.category}</Badge></div><p className="font-heading font-semibold text-[#3B5249]">Rs.{p.price}</p></div><p className="text-xs mt-2">Stock: <span className={p.stock<20?"text-red-600":"text-[#6B8E6B]"}>{p.stock}</span></p></div>))}</div>
-        </div>
-        {/* Orders */}
-        <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">My Orders</h3>
-          {orders.length===0?<p className="text-center py-8 text-[#59615D] text-sm">No orders yet</p>:
-          <div className="space-y-3">{orders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-4 flex justify-between items-center" data-testid={`order-${o.id}`}><div><p className="font-heading font-medium text-sm">{o.id}</p><p className="text-xs text-[#59615D]">{o.customer_name} | {new Date(o.created_at).toLocaleDateString()}</p><p className="text-xs text-[#59615D]">{o.customer_phone} | {o.customer_address}</p></div><div className="text-right"><p className="font-heading font-semibold text-[#3B5249]">Rs.{o.total_amount}</p><Badge className={`text-[10px] ${o.status==="confirmed"?"bg-green-100 text-green-800":o.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{o.status?.toUpperCase()}</Badge></div></div>))}</div>}
+          {/* Commission Breakdown */}
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6">
+            <h3 className="font-heading text-base sm:text-lg font-medium mb-3">Commission</h3>
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="bg-[#F9F8F6] rounded-xl p-2 sm:p-3 text-center"><p className="text-[10px] sm:text-xs text-[#59615D]">Pending</p><p className="font-heading text-sm sm:text-xl font-semibold text-[#D4A373]">Rs.{commission.total_pending}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-2 sm:p-3 text-center"><p className="text-[10px] sm:text-xs text-[#59615D]">Approved</p><p className="font-heading text-sm sm:text-xl font-semibold text-[#3B5249]">Rs.{commission.total_approved}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-2 sm:p-3 text-center"><p className="text-[10px] sm:text-xs text-[#59615D]">Paid</p><p className="font-heading text-sm sm:text-xl font-semibold text-[#6B8E6B]">Rs.{commission.total_paid}</p></div>
+            </div>
+          </div>
+          {/* Actions */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-4 sm:mb-6">
+            <Button className="h-12 sm:h-14 rounded-xl sm:rounded-2xl bg-[#3B5249] hover:bg-[#4F6B60] text-white text-xs sm:text-sm" onClick={()=>setShowOrder(true)} data-testid="create-order-btn"><Plus className="w-4 h-4 sm:w-5 sm:h-5 mr-1 sm:mr-2"/>Home Visit Order</Button>
+            <Button className="h-12 sm:h-14 rounded-xl sm:rounded-2xl bg-[#A66E4E] hover:bg-[#B88262] text-white text-xs sm:text-sm" onClick={()=>setShowFundRequest(true)} data-testid="fund-request-btn"><Wallet className="w-4 h-4 sm:w-5 sm:h-5 mr-1 sm:mr-2"/>Fund Request</Button>
+          </div>
+          {/* Pending Tasks */}
+          {pendingTasks.length > 0 && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6"><h3 className="font-heading text-base sm:text-lg font-medium mb-3">Tasks ({pendingTasks.length})</h3>
+            {pendingTasks.map(t => (<div key={t.id} className="border border-[#E5E3DB] rounded-xl p-3 mb-2" data-testid={`task-${t.id}`}><div className="flex justify-between items-start gap-2"><div className="min-w-0 flex-1"><p className="font-medium text-sm truncate">{t.title}</p><p className="text-xs text-[#59615D] mt-1 line-clamp-2">{t.description}</p>{t.due_date && <p className="text-xs text-[#A66E4E]">Due: {t.due_date}</p>}</div><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white flex-shrink-0" onClick={async()=>{await axios.put(`${API}/tasks/${t.id}`,{status:"completed"});toast.success("Done!");fetchData();}}>Done</Button></div></div>))}
+          </div>}
+          {/* Products */}
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6"><h3 className="font-heading text-base sm:text-lg font-medium mb-3 sm:mb-4">Product Catalog</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">{products.map(p=>(<div key={p.id} className="border border-[#E5E3DB] rounded-xl p-3 sm:p-4" data-testid={`product-${p.id}`}><div className="flex justify-between"><div><p className="font-medium text-sm">{p.name}</p><Badge variant="outline" className="text-[10px] mt-1">{p.category}</Badge></div><p className="font-heading font-semibold text-[#3B5249] text-sm sm:text-base">Rs.{p.price}</p></div><p className="text-xs mt-2">Stock: <span className={p.stock<20?"text-red-600":"text-[#6B8E6B]"}>{p.stock}</span></p></div>))}</div>
+          </div>
+          {/* Orders */}
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 pb-20 sm:pb-5"><h3 className="font-heading text-base sm:text-lg font-medium mb-3 sm:mb-4">My Orders</h3>
+            {orders.length===0?<p className="text-center py-8 text-[#59615D] text-sm">No orders yet</p>:
+            <div className="space-y-2 sm:space-y-3">{orders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-2" data-testid={`order-${o.id}`}><div className="min-w-0"><p className="font-heading font-medium text-xs sm:text-sm truncate">{o.id}</p><p className="text-xs text-[#59615D]">{o.customer_name} | {new Date(o.created_at).toLocaleDateString()}</p><p className="text-xs text-[#59615D] truncate">{o.customer_phone}</p></div><div className="flex items-center justify-between sm:text-right gap-2"><p className="font-heading font-semibold text-[#3B5249] text-sm">Rs.{o.total_amount}</p><Badge className={`text-[10px] ${o.status==="confirmed"?"bg-green-100 text-green-800":o.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{o.status?.toUpperCase()}</Badge></div></div>))}</div>}
+          </div>
         </div>
       </div>
       {/* Order Dialog */}
@@ -120,6 +122,13 @@ export default function AgentPortal() {
           <div className="space-y-1.5 max-h-40 overflow-y-auto">{products.map(p=>(<div key={p.id} className="flex items-center justify-between bg-[#F9F8F6] rounded-xl p-2"><div><p className="text-xs font-medium">{p.name}</p><p className="text-[10px] text-[#59615D]">Rs.{p.price} | Stock: {p.stock}</p></div><Button size="sm" variant="outline" className="rounded-full h-7 text-xs" onClick={()=>addItem(p)} data-testid={`add-product-${p.id}`}><Plus className="w-3 h-3"/></Button></div>))}</div>
           {orderForm.items.length>0&&<div className="border border-[#E5E3DB] rounded-xl p-3 space-y-1">{orderForm.items.map(i=>(<div key={i.product_id} className="flex justify-between text-xs"><span>{i.product_name} x{i.quantity}</span><div className="flex gap-2"><span>Rs.{i.price*i.quantity}</span><button onClick={()=>setOrderForm(f=>({...f,items:f.items.filter(x=>x.product_id!==i.product_id)}))} className="text-red-400"><X className="w-3 h-3"/></button></div></div>))}<div className="border-t pt-1 flex justify-between font-semibold text-sm"><span>Total</span><span data-testid="order-total">Rs.{orderForm.items.reduce((s,i)=>s+i.price*i.quantity,0)}</span></div></div>}
           <div><Label className="text-xs">Payment</Label><Select value={orderForm.payment_type} onValueChange={v=>setOrderForm(f=>({...f,payment_type:v}))}><SelectTrigger className="rounded-xl" data-testid="order-payment-select"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cod">COD</SelectItem><SelectItem value="online">Online</SelectItem><SelectItem value="upi">UPI</SelectItem></SelectContent></Select></div>
+          {(orderForm.payment_type === "online" || orderForm.payment_type === "upi") && (
+            <div><Label className="text-xs">Payment Proof Screenshot</Label>
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="w-full text-xs border border-[#E5E3DB] rounded-xl p-2 file:mr-2 file:rounded-full file:border-0 file:bg-[#3B5249] file:text-white file:text-xs file:px-3 file:py-1" data-testid="payment-proof-input"
+                onChange={async(e)=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);try{const{data}=await axios.post(`${API}/upload/payment-proof`,fd,{headers:{"Content-Type":"multipart/form-data"}});setOrderForm(prev=>({...prev,payment_proof_path:data.path}));toast.success("Proof uploaded!");}catch{toast.error("Upload failed");}}}/>
+              {orderForm.payment_proof_path && <p className="text-xs text-[#6B8E6B] mt-1">Uploaded successfully</p>}
+            </div>
+          )}
           <Button onClick={handleCreateOrder} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-order-btn">Submit Order</Button>
         </div>
       </DialogContent></Dialog>

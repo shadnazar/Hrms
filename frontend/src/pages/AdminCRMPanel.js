@@ -54,11 +54,13 @@ export default function AdminCRMPanel() {
   const [showHrMember, setShowHrMember] = useState(false);
   const [showContent, setShowContent] = useState(false);
   const [showState, setShowState] = useState(false);
+  const [showViewUser, setShowViewUser] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
+  const [viewUserData, setViewUserData] = useState({ orders: [], leads: [], commissions: [] });
   const [createRole, setCreateRole] = useState("telecaller");
   const [userForm, setUserForm] = useState({name:"",email:"",password:"",language:"",district:"",area:"",region_id:""});
   const [editForm, setEditForm] = useState({name:"",email:"",password:"",language:"",district:"",area:""});
-  const [expenseForm, setExpenseForm] = useState({title:"",amount:0,category:"general",description:""});
+  const [expenseForm, setExpenseForm] = useState({title:"",amount:0,category:"general",description:"",proof_path:""});
   const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0});
   const [investForm, setInvestForm] = useState({title:"",amount:0,source:"",date:"",notes:""});
   const [hrForm, setHrForm] = useState({name:"",role_title:"",email:"",phone:"",department:"",salary:0});
@@ -105,14 +107,27 @@ export default function AdminCRMPanel() {
   };
   const approveFund = async(id,status)=>{try{await axios.put(`${API}/fund-requests/${id}/approve`,{status});toast.success("Updated");fetchData();}catch{toast.error("Failed");}};
   const approveExpense = async(id,status)=>{try{await axios.put(`${API}/expenses/${id}/approve`,{status});toast.success("Updated");fetchData();}catch{toast.error("Failed");}};
-  const handleExpense = async()=>{if(!expenseForm.title)return toast.error("Title required");try{await axios.post(`${API}/expenses`,{...expenseForm,amount:Number(expenseForm.amount)});toast.success("Created");setShowExpense(false);fetchData();}catch{toast.error("Failed");}};
+  const handleExpense = async()=>{if(!expenseForm.title)return toast.error("Title required");try{await axios.post(`${API}/expenses`,{...expenseForm,amount:Number(expenseForm.amount)});toast.success("Created");setShowExpense(false);setExpenseForm({title:"",amount:0,category:"general",description:"",proof_path:""});fetchData();}catch{toast.error("Failed");}};
   const handlePayroll = async()=>{if(!payrollForm.user_id)return toast.error("Select employee");try{await axios.post(`${API}/payroll`,{...payrollForm,basic_salary:Number(payrollForm.basic_salary),bonus:Number(payrollForm.bonus),deductions:Number(payrollForm.deductions),commission:Number(payrollForm.commission)});toast.success("Created");setShowPayroll(false);fetchData();}catch{toast.error("Failed");}};
   const handleInvestment = async()=>{try{await axios.post(`${API}/investments`,{...investForm,amount:Number(investForm.amount)});toast.success("Added");setShowInvestment(false);fetchData();}catch{toast.error("Failed");}};
   const handleHrMember = async()=>{if(!hrForm.name)return toast.error("Name required");try{await axios.post(`${API}/hr-team`,{...hrForm,salary:Number(hrForm.salary)});toast.success("Added");setShowHrMember(false);fetchData();}catch{toast.error("Failed");}};
   const handleContent = async()=>{try{await axios.post(`${API}/content`,{...contentForm,budget:Number(contentForm.budget)});toast.success("Added");setShowContent(false);fetchData();}catch{toast.error("Failed");}};
   const handleState = async()=>{if(!stateForm.name)return toast.error("Name required");try{await axios.post(`${API}/states`,{name:stateForm.name,districts:stateForm.districts.split(",").map(d=>d.trim()).filter(Boolean)});toast.success("State created");setShowState(false);setStateForm({name:"",districts:""});fetchData();}catch{toast.error("Failed");}};
   const processPayroll = async(id)=>{try{await axios.put(`${API}/payroll/${id}/process`,{});toast.success("Processed");fetchData();}catch{toast.error("Failed");}};
-  const viewDashboard = (u) => { window.open(ROLE_ROUTES[u.role]||"/login","_blank"); };
+  const viewDashboard = async (u) => {
+    setSelectedUser(u);
+    setShowViewUser(true);
+    try {
+      const [o, c] = await Promise.all([
+        axios.get(`${API}/orders`),
+        axios.get(`${API}/commissions/all`)
+      ]);
+      const userOrders = o.data.orders.filter(x => x.created_by === u.id);
+      const userComms = c.data.commissions.filter(x => x.user_id === u.id);
+      const userLeads = leads.filter(l => l.assigned_to === u.id);
+      setViewUserData({ orders: userOrders, leads: userLeads, commissions: userComms });
+    } catch { setViewUserData({ orders: [], leads: [], commissions: [] }); }
+  };
   const logout = () => {localStorage.clear();navigate("/login");};
   if(loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]"/></div>;
 
@@ -212,8 +227,8 @@ export default function AdminCRMPanel() {
 
           {/* EXPENSES TAB */}
           <TabsContent value="expenses"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Expenses</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowExpense(true)} data-testid="add-expense-btn"><Plus className="w-3 h-3 mr-1"/>Add</Button></div>
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Status","Action"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id}><td className="p-3 text-xs">{e.created_at?.slice(0,10)}</td><td className="p-3">{e.title}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{e.category}</Badge></td><td className="p-3 font-semibold">Rs.{e.amount}</td><td className="p-3 text-xs">{e.created_by_name}</td><td className="p-3"><Badge className={`text-[9px] ${e.status==="approved"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-3">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={()=>approveExpense(e.id,"approved")}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs h-6" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table></div>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Status","Action"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id}><td className="p-3 text-xs">{e.created_at?.slice(0,10)}</td><td className="p-3">{e.title}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{e.category}</Badge></td><td className="p-3 font-semibold">Rs.{e.amount}</td><td className="p-3 text-xs">{e.created_by_name}</td><td className="p-3">{e.proof_path?<a href={`${process.env.REACT_APP_BACKEND_URL}/api/files/${e.proof_path}`} target="_blank" rel="noreferrer" className="text-xs text-[#3B5249] underline">View</a>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-3"><Badge className={`text-[9px] ${e.status==="approved"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-3">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={()=>approveExpense(e.id,"approved")}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs h-6" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table></div>
           </div></TabsContent>
 
           {/* PAYROLL TAB */}
@@ -276,12 +291,67 @@ export default function AdminCRMPanel() {
       </DialogContent></Dialog>
 
       {/* OTHER DIALOGS */}
-      <Dialog open={showExpense} onOpenChange={setShowExpense}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Expense</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={expenseForm.title} onChange={e=>setExpenseForm(f=>({...f,title:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Amount" value={expenseForm.amount} onChange={e=>setExpenseForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/><Select value={expenseForm.category} onValueChange={v=>setExpenseForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["general","marketing","travel","office","salary","inventory","influencer_remuneration"].map(c=><SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select><Textarea placeholder="Description" value={expenseForm.description} onChange={e=>setExpenseForm(f=>({...f,description:e.target.value}))} className="rounded-xl"/><Button onClick={handleExpense} className="w-full rounded-full bg-[#3B5249] text-white">Add</Button></div></DialogContent></Dialog>
+      <Dialog open={showExpense} onOpenChange={setShowExpense}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Expense</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={expenseForm.title} onChange={e=>setExpenseForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="expense-title-input"/><Input type="number" placeholder="Amount" value={expenseForm.amount} onChange={e=>setExpenseForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/><Select value={expenseForm.category} onValueChange={v=>setExpenseForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["general","marketing","travel","office","salary","inventory","influencer_remuneration"].map(c=><SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select><Textarea placeholder="Description" value={expenseForm.description} onChange={e=>setExpenseForm(f=>({...f,description:e.target.value}))} className="rounded-xl"/>
+        <div><Label className="text-xs">Payment Proof (optional)</Label>
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="w-full text-xs border border-[#E5E3DB] rounded-xl p-2 file:mr-2 file:rounded-full file:border-0 file:bg-[#3B5249] file:text-white file:text-xs file:px-3 file:py-1" data-testid="expense-proof-input"
+            onChange={async(e)=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);try{const{data}=await axios.post(`${API}/upload/payment-proof`,fd,{headers:{"Content-Type":"multipart/form-data"}});setExpenseForm(prev=>({...prev,proof_path:data.path}));toast.success("Proof uploaded!");}catch{toast.error("Upload failed");}}}/>
+          {expenseForm.proof_path && <p className="text-xs text-[#6B8E6B] mt-1">Proof uploaded</p>}
+        </div>
+        <Button onClick={handleExpense} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-expense-btn">Add</Button></div></DialogContent></Dialog>
       <Dialog open={showPayroll} onOpenChange={setShowPayroll}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Create Payroll</DialogTitle></DialogHeader><div className="space-y-3"><Select value={payrollForm.user_id} onValueChange={v=>{const u=allUsers.find(x=>x.id===v);setPayrollForm(f=>({...f,user_id:v,user_name:u?.name||"",user_role:u?.role||""}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Employee"/></SelectTrigger><SelectContent>{allUsers.filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.role})</SelectItem>)}</SelectContent></Select><div className="grid grid-cols-2 gap-2"><Input placeholder="Month (1-12)" value={payrollForm.month} onChange={e=>setPayrollForm(f=>({...f,month:e.target.value}))} className="rounded-xl"/><Input placeholder="Year" value={payrollForm.year} onChange={e=>setPayrollForm(f=>({...f,year:e.target.value}))} className="rounded-xl"/></div><Input type="number" placeholder="Basic Salary" value={payrollForm.basic_salary} onChange={e=>setPayrollForm(f=>({...f,basic_salary:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Bonus" value={payrollForm.bonus} onChange={e=>setPayrollForm(f=>({...f,bonus:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Deductions" value={payrollForm.deductions} onChange={e=>setPayrollForm(f=>({...f,deductions:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Commission" value={payrollForm.commission} onChange={e=>setPayrollForm(f=>({...f,commission:e.target.value}))} className="rounded-xl"/><div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Net Salary</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{Number(payrollForm.basic_salary)+Number(payrollForm.bonus)+Number(payrollForm.commission)-Number(payrollForm.deductions)}</p></div><Button onClick={handlePayroll} className="w-full rounded-full bg-[#3B5249] text-white">Create</Button></div></DialogContent></Dialog>
       <Dialog open={showInvestment} onOpenChange={setShowInvestment}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Investment</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={investForm.title} onChange={e=>setInvestForm(f=>({...f,title:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Amount" value={investForm.amount} onChange={e=>setInvestForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/><Input placeholder="Source" value={investForm.source} onChange={e=>setInvestForm(f=>({...f,source:e.target.value}))} className="rounded-xl"/><Input type="date" value={investForm.date} onChange={e=>setInvestForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/><Textarea placeholder="Notes" value={investForm.notes} onChange={e=>setInvestForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/><Button onClick={handleInvestment} className="w-full rounded-full bg-[#3B5249] text-white">Add</Button></div></DialogContent></Dialog>
       <Dialog open={showHrMember} onOpenChange={setShowHrMember}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add HR Team</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Name" value={hrForm.name} onChange={e=>setHrForm(f=>({...f,name:e.target.value}))} className="rounded-xl"/><Select value={hrForm.role_title} onValueChange={v=>setHrForm(f=>({...f,role_title:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Role"/></SelectTrigger><SelectContent>{["Social Media Manager","Videographer","Editor","Content Strategist","In-house Telecaller"].map(r=><SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select><Input placeholder="Email" value={hrForm.email} onChange={e=>setHrForm(f=>({...f,email:e.target.value}))} className="rounded-xl"/><Input placeholder="Phone" value={hrForm.phone} onChange={e=>setHrForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/><Input placeholder="Department" value={hrForm.department} onChange={e=>setHrForm(f=>({...f,department:e.target.value}))} className="rounded-xl"/><Input type="number" placeholder="Salary" value={hrForm.salary} onChange={e=>setHrForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/><Button onClick={handleHrMember} className="w-full rounded-full bg-[#3B5249] text-white">Add</Button></div></DialogContent></Dialog>
       <Dialog open={showContent} onOpenChange={setShowContent}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Track Content</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={contentForm.title} onChange={e=>setContentForm(f=>({...f,title:e.target.value}))} className="rounded-xl"/><Select value={contentForm.type} onValueChange={v=>setContentForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Type"/></SelectTrigger><SelectContent>{["video","reel","post","story","blog","flyer","carousel"].map(t=><SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select><Select value={contentForm.platform} onValueChange={v=>setContentForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Platform"/></SelectTrigger><SelectContent>{["instagram","youtube","facebook","tiktok"].map(p=><SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select><Input type="number" placeholder="Budget" value={contentForm.budget} onChange={e=>setContentForm(f=>({...f,budget:e.target.value}))} className="rounded-xl"/><Select value={contentForm.status} onValueChange={v=>setContentForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["draft","in_progress","published"].map(s=><SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select><Button onClick={handleContent} className="w-full rounded-full bg-[#3B5249] text-white">Add</Button></div></DialogContent></Dialog>
       <Dialog open={showState} onOpenChange={setShowState}><DialogContent className="rounded-2xl" data-testid="create-state-dialog"><DialogHeader><DialogTitle className="font-heading">Create State</DialogTitle></DialogHeader><div className="space-y-3"><div><Label className="text-xs">State Name</Label><Input value={stateForm.name} onChange={e=>setStateForm(f=>({...f,name:e.target.value}))} placeholder="e.g. Kerala" className="rounded-xl" data-testid="state-name-input"/></div><div><Label className="text-xs">Districts (comma separated)</Label><Input value={stateForm.districts} onChange={e=>setStateForm(f=>({...f,districts:e.target.value}))} placeholder="Ernakulam, Thrissur, Kottayam..." className="rounded-xl" data-testid="state-districts-input"/></div><Button onClick={handleState} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-state-btn">Create State</Button></div></DialogContent></Dialog>
+
+      {/* VIEW USER DASHBOARD */}
+      <Dialog open={showViewUser} onOpenChange={setShowViewUser}><DialogContent className="rounded-2xl max-w-lg max-h-[85vh] overflow-y-auto" data-testid="view-user-dialog"><DialogHeader><DialogTitle className="font-heading">User Dashboard - {selectedUser?.name}</DialogTitle></DialogHeader>
+        {selectedUser && <div className="space-y-4">
+          <div className="bg-[#F9F8F6] rounded-xl p-4">
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <p><b>Name:</b> {selectedUser.name}</p>
+              <p><b>Role:</b> <Badge variant="outline" className="text-[10px]">{selectedUser.role?.replace("_"," ")}</Badge></p>
+              <p><b>Email:</b> {selectedUser.email}</p>
+              <p><b>ID:</b> {selectedUser.id}</p>
+              {selectedUser.language && <p><b>Language:</b> {selectedUser.language}</p>}
+              {selectedUser.district && <p><b>Location:</b> {selectedUser.area}, {selectedUser.district}</p>}
+              {selectedUser.commission_earned !== undefined && <p><b>Commission:</b> Rs.{selectedUser.commission_earned}</p>}
+              {selectedUser.total_calls !== undefined && <p><b>Calls:</b> {selectedUser.total_calls}</p>}
+              {selectedUser.total_sales !== undefined && <p><b>Sales:</b> Rs.{selectedUser.total_sales}</p>}
+            </div>
+          </div>
+          {viewUserData.orders.length > 0 && <div>
+            <h4 className="font-heading text-sm font-medium mb-2">Orders ({viewUserData.orders.length})</h4>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto">{viewUserData.orders.map(o => (
+              <div key={o.id} className="border border-[#E5E3DB] rounded-lg p-2 flex justify-between text-xs">
+                <div><p className="font-mono">{o.id}</p><p className="text-[#59615D]">{o.customer_name}</p></div>
+                <div className="text-right"><p className="font-semibold">Rs.{o.total_amount}</p><Badge className={`text-[9px] ${o.status==="confirmed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{o.status}</Badge></div>
+              </div>
+            ))}</div>
+          </div>}
+          {viewUserData.leads.length > 0 && <div>
+            <h4 className="font-heading text-sm font-medium mb-2">Leads ({viewUserData.leads.length})</h4>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto">{viewUserData.leads.map(l => (
+              <div key={l.id} className="border border-[#E5E3DB] rounded-lg p-2 flex justify-between text-xs">
+                <div><p className="font-medium">{l.name}</p><p className="text-[#59615D]">{l.phone_number}</p></div>
+                <Badge className={`text-[9px] ${l.status==="interested"?"bg-green-100 text-green-800":"bg-gray-100"}`}>{l.status}</Badge>
+              </div>
+            ))}</div>
+          </div>}
+          {viewUserData.commissions.length > 0 && <div>
+            <h4 className="font-heading text-sm font-medium mb-2">Commissions ({viewUserData.commissions.length})</h4>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto">{viewUserData.commissions.map(c => (
+              <div key={c.id} className="border border-[#E5E3DB] rounded-lg p-2 flex justify-between text-xs">
+                <div><p className="font-mono">{c.order_id}</p><p className="text-[#59615D]">Rs.{c.order_amount}</p></div>
+                <div className="text-right"><p className="font-semibold text-[#3B5249]">Rs.{c.commission_amount}</p><Badge className={`text-[9px] ${c.status==="paid"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{c.status}</Badge></div>
+              </div>
+            ))}</div>
+          </div>}
+          {viewUserData.orders.length === 0 && viewUserData.leads.length === 0 && viewUserData.commissions.length === 0 && (
+            <p className="text-center py-4 text-[#59615D] text-sm">No activity data for this user yet</p>
+          )}
+        </div>}
+      </DialogContent></Dialog>
     </div>
   );
 }

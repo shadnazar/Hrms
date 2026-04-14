@@ -25,6 +25,9 @@ export default function FinanceManagerDashboard() {
   const [showAddInvestment, setShowAddInvestment] = useState(false);
   const [investForm, setInvestForm] = useState({ title: "", amount: 0, source: "", date: "", notes: "" });
 
+  const [showProof, setShowProof] = useState(false);
+  const [proofPath, setProofPath] = useState("");
+
   const fetchData = useCallback(async () => {
     try {
       const [s, e, p, i] = await Promise.all([
@@ -66,8 +69,8 @@ export default function FinanceManagerDashboard() {
             ))}
           </TabsList>
           <TabsContent value="expenses" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Expenses ({expenses.filter(e=>e.status==="pending").length} pending)</h3></div>
-            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Status","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id} data-testid={`expense-${e.id}`}><td className="p-4 text-sm">{e.created_at?.slice(0,10)}</td><td className="p-4 text-sm font-medium">{e.title}</td><td className="p-4"><Badge variant="outline" className="text-[10px]">{e.category}</Badge></td><td className="p-4 text-sm font-semibold">Rs.{e.amount}</td><td className="p-4 text-sm">{e.created_by_name}</td><td className="p-4"><Badge className={`text-[10px] ${e.status==="approved"?"bg-green-100 text-green-800":e.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-4">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>approveExpense(e.id,"approved")} data-testid={`approve-expense-${e.id}`}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
+            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Status","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id} data-testid={`expense-${e.id}`}><td className="p-4 text-sm">{e.created_at?.slice(0,10)}</td><td className="p-4 text-sm font-medium">{e.title}</td><td className="p-4"><Badge variant="outline" className="text-[10px]">{e.category}</Badge></td><td className="p-4 text-sm font-semibold">Rs.{e.amount}</td><td className="p-4 text-sm">{e.created_by_name}</td><td className="p-4">{e.proof_path?<Button size="sm" variant="ghost" className="text-xs text-[#3B5249] h-7 px-2" onClick={()=>{setProofPath(e.proof_path);setShowProof(true);}} data-testid={`view-proof-${e.id}`}><Image className="w-3 h-3 mr-1"/>View</Button>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-4"><Badge className={`text-[10px] ${e.status==="approved"?"bg-green-100 text-green-800":e.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-4">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>approveExpense(e.id,"approved")} data-testid={`approve-expense-${e.id}`}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
           </div></TabsContent>
           <TabsContent value="payroll" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Payroll</h3></div>
             {payroll.length===0?<div className="p-10 text-center text-[#59615D]">No payroll records</div>:
@@ -85,6 +88,25 @@ export default function FinanceManagerDashboard() {
         </Tabs>
       </div>
       <Dialog open={showAddInvestment} onOpenChange={setShowAddInvestment}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Investment</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={investForm.title} onChange={e=>setInvestForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="invest-title-input"/><Input type="number" placeholder="Amount" value={investForm.amount} onChange={e=>setInvestForm(f=>({...f,amount:e.target.value}))} className="rounded-xl" data-testid="invest-amount-input"/><Input placeholder="Source" value={investForm.source} onChange={e=>setInvestForm(f=>({...f,source:e.target.value}))} className="rounded-xl"/><Input type="date" value={investForm.date} onChange={e=>setInvestForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/><Textarea placeholder="Notes" value={investForm.notes} onChange={e=>setInvestForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/><Button onClick={handleAddInvestment} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-invest-btn">Add</Button></div></DialogContent></Dialog>
+      {/* Payment Proof Viewer */}
+      <Dialog open={showProof} onOpenChange={setShowProof}><DialogContent className="rounded-2xl max-w-lg" data-testid="proof-viewer-dialog"><DialogHeader><DialogTitle className="font-heading">Payment Proof</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          {proofPath ? (
+            <div className="space-y-3">
+              <div className="bg-[#F9F8F6] rounded-xl overflow-hidden">
+                <img src={`${process.env.REACT_APP_BACKEND_URL}/api/files/${proofPath}`} alt="Payment proof" className="w-full max-h-96 object-contain" onError={(e)=>{e.target.style.display='none';e.target.nextSibling.style.display='block';}} data-testid="proof-image"/>
+                <p className="text-center py-8 text-[#59615D] text-sm hidden">Unable to load image</p>
+              </div>
+              <div className="flex gap-2">
+                <a href={`${process.env.REACT_APP_BACKEND_URL}/api/files/${proofPath}`} target="_blank" rel="noreferrer" className="flex-1">
+                  <Button variant="outline" className="w-full rounded-full text-xs"><ExternalLink className="w-3 h-3 mr-1"/>Open in New Tab</Button>
+                </a>
+              </div>
+              <p className="text-xs text-[#59615D] break-all">Path: {proofPath}</p>
+            </div>
+          ) : <p className="text-center py-8 text-[#59615D]">No proof available</p>}
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }
