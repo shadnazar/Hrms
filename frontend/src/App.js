@@ -8,6 +8,10 @@ import AgentPortal from "@/pages/AgentPortal";
 import AdminCRMPanel from "@/pages/AdminCRMPanel";
 import SalesManagerDashboard from "@/pages/SalesManagerDashboard";
 import FinanceManagerDashboard from "@/pages/FinanceManagerDashboard";
+import HRManagerDashboard from "@/pages/HRManagerDashboard";
+import SocialMediaDashboard from "@/pages/SocialMediaDashboard";
+import InHouseTelecallerDashboard from "@/pages/InHouseTelecallerDashboard";
+import ContentStrategistDashboard from "@/pages/ContentStrategistDashboard";
 import "@/App.css";
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
@@ -40,6 +44,10 @@ function App() {
         <Route path="/dashboard" element={<ProtectedRoute allowedRoles={["admin"]}><AdminCRMPanel /></ProtectedRoute>} />
         <Route path="/sales-manager" element={<ProtectedRoute allowedRoles={["sales_manager"]}><SalesManagerDashboard /></ProtectedRoute>} />
         <Route path="/finance" element={<ProtectedRoute allowedRoles={["finance_manager"]}><FinanceManagerDashboard /></ProtectedRoute>} />
+        <Route path="/hr-manager" element={<ProtectedRoute allowedRoles={["hr_manager"]}><HRManagerDashboard /></ProtectedRoute>} />
+        <Route path="/social-media" element={<ProtectedRoute allowedRoles={["social_media_manager"]}><SocialMediaDashboard /></ProtectedRoute>} />
+        <Route path="/influencer-outreach" element={<ProtectedRoute allowedRoles={["inhouse_telecaller"]}><InHouseTelecallerDashboard /></ProtectedRoute>} />
+        <Route path="/content-strategist" element={<ProtectedRoute allowedRoles={["content_strategist"]}><ContentStrategistDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
       <Toaster richColors position="top-right" />

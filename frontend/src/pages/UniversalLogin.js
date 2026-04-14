@@ -9,7 +9,7 @@ import { Loader2, Eye, EyeOff, KeyRound, ArrowLeft } from "lucide-react";
 
 const API = "/api";
 const BG_IMAGE = "https://images.unsplash.com/photo-1672919122361-4b9151167439?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxrZXJhbGElMjBuYXR1cmUlMjBhZXN0aGV0aWN8ZW58MHx8fHwxNzc2MTY1MDk3fDA&ixlib=rb-4.1.0&q=85";
-const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance" };
+const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance", hr_manager: "/hr-manager", social_media_manager: "/social-media", inhouse_telecaller: "/influencer-outreach", content_strategist: "/content-strategist" };
 
 export default function UniversalLogin() {
   const navigate = useNavigate();
