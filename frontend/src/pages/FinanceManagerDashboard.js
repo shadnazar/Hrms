@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3 } from "lucide-react";
+import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3, Image, ExternalLink, Plus } from "lucide-react";
 
 const API = "/api";
 
@@ -25,7 +25,11 @@ export default function FinanceManagerDashboard() {
   const [finLedger, setFinLedger] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddInvestment, setShowAddInvestment] = useState(false);
-  const [investForm, setInvestForm] = useState({ title: "", amount: 0, source: "", date: "", notes: "" });
+  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [showFinTxn, setShowFinTxn] = useState(false);
+  const [investForm, setInvestForm] = useState({ title: "", amount: 0, source: "", date: "", notes: "", partner_type: "main" });
+  const [expForm, setExpForm] = useState({ title: "", amount: 0, category: "general", description: "" });
+  const [finTxnForm, setFinTxnForm] = useState({ type: "credit", amount: 0, category: "manual", description: "", method: "bank" });
 
   const [showProof, setShowProof] = useState(false);
   const [proofPath, setProofPath] = useState("");
@@ -45,9 +49,11 @@ export default function FinanceManagerDashboard() {
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const approveExpense = async (id, status) => { try { await axios.put(`${API}/expenses/${id}/approve`, {status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
+  const approveExpense = async (id, status, debitFrom) => { try { await axios.put(`${API}/expenses/${id}/approve`, {status, debit_from: debitFrom}); toast.success(`Updated (${debitFrom})`); fetchData(); } catch { toast.error("Failed"); } };
   const processPayroll = async (id) => { try { await axios.put(`${API}/payroll/${id}/process`, {}); toast.success("Processed"); fetchData(); } catch { toast.error("Failed"); } };
-  const handleAddInvestment = async () => { if (!investForm.title||!investForm.amount) return toast.error("Fill fields"); try { await axios.post(`${API}/investments`, {...investForm,amount:Number(investForm.amount)}); toast.success("Added"); setShowAddInvestment(false); setInvestForm({title:"",amount:0,source:"",date:"",notes:""}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddInvestment = async () => { if (!investForm.title||!investForm.amount) return toast.error("Fill fields"); try { await axios.post(`${API}/investments`, {...investForm,amount:Number(investForm.amount)}); toast.success("Added"); setShowAddInvestment(false); setInvestForm({title:"",amount:0,source:"",date:"",notes:"",partner_type:"main"}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddExpense = async () => { if (!expForm.title) return toast.error("Title required"); try { await axios.post(`${API}/expenses`, {...expForm,amount:Number(expForm.amount)}); toast.success("Expense added"); setShowAddExpense(false); setExpForm({title:"",amount:0,category:"general",description:""}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleFinTxn = async () => { if (!finTxnForm.amount) return toast.error("Amount required"); try { await axios.post(`${API}/finance/transaction`, finTxnForm); toast.success("Recorded"); setShowFinTxn(false); setFinTxnForm({type:"credit",amount:0,category:"manual",description:"",method:"bank"}); fetchData(); } catch { toast.error("Failed"); } };
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
@@ -79,9 +85,9 @@ export default function FinanceManagerDashboard() {
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="expenses" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Expenses ({expenses.filter(e=>e.status==="pending").length} pending)</h3></div>
-            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Status","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id} data-testid={`expense-${e.id}`}><td className="p-4 text-sm">{e.created_at?.slice(0,10)}</td><td className="p-4 text-sm font-medium">{e.title}</td><td className="p-4"><Badge variant="outline" className="text-[10px]">{e.category}</Badge></td><td className="p-4 text-sm font-semibold">Rs.{e.amount}</td><td className="p-4 text-sm">{e.created_by_name}</td><td className="p-4">{e.proof_path?<Button size="sm" variant="ghost" className="text-xs text-[#3B5249] h-7 px-2" onClick={()=>{setProofPath(e.proof_path);setShowProof(true);}} data-testid={`view-proof-${e.id}`}><Image className="w-3 h-3 mr-1"/>View</Button>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-4"><Badge className={`text-[10px] ${e.status==="approved"?"bg-green-100 text-green-800":e.status==="rejected"?"bg-red-100 text-red-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-4">{e.status==="pending"&&<div className="flex gap-1"><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>approveExpense(e.id,"approved")} data-testid={`approve-expense-${e.id}`}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>approveExpense(e.id,"rejected")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
+          <TabsContent value="expenses" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB] flex justify-between"><h3 className="font-heading text-lg font-medium">Expenses ({expenses.filter(e=>e.status==="pending").length} pending)</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowAddExpense(true)}><Plus className="w-3 h-3 mr-1"/>Add Expense</Button></div>
+            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Debited From","Status","Action"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id}><td className="p-3 text-xs">{e.created_at?.slice(0,10)}</td><td className="p-3 text-sm font-medium">{e.title}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{e.category}</Badge></td><td className="p-3 font-semibold">Rs.{e.amount}</td><td className="p-3 text-xs">{e.created_by_name}</td><td className="p-3">{e.proof_path?<Button size="sm" variant="ghost" className="text-xs text-[#3B5249] h-7" onClick={()=>{setProofPath(e.proof_path);setShowProof(true);}}><Image className="w-3 h-3 mr-1"/>View</Button>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-3"><Badge variant="outline" className="text-[9px] capitalize">{e.debit_from||"-"}</Badge></td><td className="p-3"><Badge className={`text-[9px] ${e.status==="approved"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-3">{e.status==="pending"&&<div className="flex gap-1"><Select onValueChange={(v)=>approveExpense(e.id,"approved",v)}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue placeholder="Approve"/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select><Button size="sm" variant="outline" className="rounded-full text-xs h-6" onClick={()=>approveExpense(e.id,"rejected","bank")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
           </div></TabsContent>
           <TabsContent value="payroll" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Payroll</h3></div>
             {payroll.length===0?<div className="p-10 text-center text-[#59615D]">No payroll records</div>:
@@ -118,6 +124,24 @@ export default function FinanceManagerDashboard() {
           ) : <p className="text-center py-8 text-[#59615D]">No proof available</p>}
         </div>
       </DialogContent></Dialog>
+
+      {/* Add Expense Dialog */}
+      <Dialog open={showAddExpense} onOpenChange={setShowAddExpense}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Expense</DialogTitle></DialogHeader><div className="space-y-3">
+        <div><Label className="text-xs font-medium">Title</Label><Input value={expForm.title} onChange={e=>setExpForm(f=>({...f,title:e.target.value}))} placeholder="Expense title" className="rounded-xl"/></div>
+        <div><Label className="text-xs font-medium">Amount (Rs.)</Label><Input type="number" value={expForm.amount} onChange={e=>setExpForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/></div>
+        <div><Label className="text-xs font-medium">Category</Label><Select value={expForm.category} onValueChange={v=>setExpForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["general","marketing","travel","office","salary","inventory"].map(c=><SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>)}</SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Description</Label><Textarea value={expForm.description} onChange={e=>setExpForm(f=>({...f,description:e.target.value}))} className="rounded-xl"/></div>
+        <Button onClick={handleAddExpense} className="w-full rounded-full bg-[#3B5249] text-white">Add Expense</Button>
+      </div></DialogContent></Dialog>
+
+      {/* Finance Transaction Dialog */}
+      <Dialog open={showFinTxn} onOpenChange={setShowFinTxn}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Record Transaction</DialogTitle></DialogHeader><div className="space-y-3">
+        <div><Label className="text-xs font-medium">Type</Label><Select value={finTxnForm.type} onValueChange={v=>setFinTxnForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="credit">Credit (Money In)</SelectItem><SelectItem value="debit">Debit (Money Out)</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Amount (Rs.)</Label><Input type="number" value={finTxnForm.amount} onChange={e=>setFinTxnForm(f=>({...f,amount:Number(e.target.value)}))} className="rounded-xl"/></div>
+        <div><Label className="text-xs font-medium">Method</Label><Select value={finTxnForm.method} onValueChange={v=>setFinTxnForm(f=>({...f,method:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Description</Label><Input value={finTxnForm.description} onChange={e=>setFinTxnForm(f=>({...f,description:e.target.value}))} placeholder="Transaction details" className="rounded-xl"/></div>
+        <Button onClick={handleFinTxn} className="w-full rounded-full bg-[#3B5249] text-white">Record</Button>
+      </div></DialogContent></Dialog>
     </div>
   );
 }

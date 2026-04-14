@@ -50,6 +50,8 @@ export default function AdminCRMPanel() {
   const [commSummary, setCommSummary] = useState({agents:[], total_weekly:0, total_monthly:0, total_today:0, daily_breakdown:[]});
   const [commExpanded, setCommExpanded] = useState(null);
   const [settlementCfg, setSettlementCfg] = useState({type:"percentage",value:0});
+  const [showRateEditor, setShowRateEditor] = useState(false);
+  const [rateForm, setRateForm] = useState({telecaller:8,agent:10,district_manager:5,sales_manager:5});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -97,7 +99,9 @@ export default function AdminCRMPanel() {
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
       // Fetch finance data
       try { const [fb, fl, cs, sc, ch] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`), axios.get(`${API}/finance/cash-holders`)]);
-        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders); } catch(e) { console.error("Finance fetch:", e); }
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders);
+        try { const cr = await axios.get(`${API}/config/commission-rates`); if(cr.data.config?.rates) setRateForm(prev=>({...prev,...cr.data.config.rates})); } catch{}
+      } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -396,7 +400,7 @@ export default function AdminCRMPanel() {
           <TabsContent value="commissions"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-heading text-lg font-medium">Commission Summary</h3>
-              <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{const tc=prompt("Telecaller %:",COMMISSION_RATES.telecaller);const ag=prompt("Agent %:",COMMISSION_RATES.agent);const mg=prompt("Manager %:",COMMISSION_RATES.district_manager);if(tc&&ag&&mg){try{await axios.put(`${API}/config/commission-rates`,{rates:{telecaller:Number(tc),agent:Number(ag),district_manager:Number(mg),sales_manager:Number(mg)}});toast.success("Rates updated!");fetchData();}catch{toast.error("Failed");}}}} data-testid="edit-commission-rates">Edit Rates</Button>
+              <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>setShowRateEditor(true)} data-testid="edit-commission-rates">Edit Rates</Button>
             </div>
             <div className="grid grid-cols-3 gap-3 mb-4">
               <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Today</p><p className="font-heading text-xl font-bold text-[#B75D69]">Rs.{commSummary.total_today||0}</p></div>
@@ -628,6 +632,19 @@ export default function AdminCRMPanel() {
         </div>
         <Button onClick={handleFinTransfer} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-fin-transfer-btn">Transfer</Button>
       </div></DialogContent></Dialog>
+
+      {/* COMMISSION RATE EDITOR */}
+      <Dialog open={showRateEditor} onOpenChange={setShowRateEditor}><DialogContent className="rounded-2xl" data-testid="rate-editor-dialog"><DialogHeader><DialogTitle className="font-heading">Edit Commission Rates</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <p className="text-xs text-[#59615D]">Set commission percentage per category. Applied on order delivery.</p>
+          <div><Label className="text-xs font-medium">Telecaller Commission (%)</Label><Input type="number" value={rateForm.telecaller} onChange={e=>setRateForm(f=>({...f,telecaller:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-telecaller"/></div>
+          <div><Label className="text-xs font-medium">Agent Commission (%)</Label><Input type="number" value={rateForm.agent} onChange={e=>setRateForm(f=>({...f,agent:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-agent"/></div>
+          <div><Label className="text-xs font-medium">District Manager Commission (%)</Label><Input type="number" value={rateForm.district_manager} onChange={e=>setRateForm(f=>({...f,district_manager:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-manager"/></div>
+          <div><Label className="text-xs font-medium">Sales Manager Commission (%)</Label><Input type="number" value={rateForm.sales_manager} onChange={e=>setRateForm(f=>({...f,sales_manager:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-sales-manager"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs"><p>Current: TC {rateForm.telecaller}% | Agent {rateForm.agent}% | Mgr {rateForm.district_manager}% | SM {rateForm.sales_manager}%</p></div>
+          <Button onClick={async()=>{try{await axios.put(`${API}/config/commission-rates`,{rates:rateForm});toast.success("Commission rates updated!");setShowRateEditor(false);fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="save-rates-btn">Save Rates</Button>
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }

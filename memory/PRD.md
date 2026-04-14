@@ -3,42 +3,41 @@
 ## Architecture
 React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI
 
-## 12 Roles
+## 12 Roles  
 Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR Manager, Social Media Manager, In-House Telecaller, Content Strategist, Videographer, Editor
 
-## Commission Rates (admin-configurable)
-Agent: 10%, Telecaller: 8%, Manager: 5%, Sales Manager: 5%
-Settlement charge: configurable (percentage or flat amount)
-Credited ONLY on order delivery (admin final approval)
+## Commission (admin-configurable via dialog)
+TC: 8%, Agent: 10%, Manager: 5%, SM: 5%. Credited on delivery only.
 
 ## Order Flow
-Pending → Approved → Delivered (single button) → Commission credited + Revenue in finance
+Pending → Approved → Delivered (single click) → Commission + Revenue auto-updated
 
-## Finance (fully connected)
-- Cash + Bank = Working Capital
-- Investment → bank (main/sub partner types)
-- Order delivered: COD→cash, Online→bank
-- Expense approved → debit from cash OR bank (admin selects)
-- Fund approved → debit from cash OR bank (admin selects)
-- Payroll → debit bank
-- Commission paid → debit bank/cash
-- Settlement charge deducted per order
-- Cash holders: track which employee holds how much cash
-- Delete protection: password XYCDF6F@123 for investments/expenses
+## Finance (fully interconnected)
+- Investment → bank (main/sub partner). Expense → debit from cash OR bank (selectable).
+- Fund approval → debit from cash or bank. Payroll → debit bank. Commission → debit bank/cash.
+- Settlement charge deducted per order. Delete with password XYCDF6F@123.
+- Cash holders: track who has how much. Finance reset: admin-only with password.
+- Finance Manager: full read + add expenses + add transactions + approve payroll. No delete.
 
-## All Completed Features (April 14, 2026)
-- 12 role dashboards, JWT auth, proxy login
-- Product CRUD (admin-only), States with AI districts
-- Universal task system (3 phases + proof upload)
-- Commission: configurable rates, per-day/week/month, per-agent drill-down
-- Finance ledger auto-connected to all operations
-- Cash assignment to employees + return tracking
-- Expense/Investment delete with password + balance auto-reversal
+## Telecaller Today's Calls
+- New leads, follow-ups (by date), relationship calls (15 days), repeat orders (30 days)
+- Not-interested: auto-follow-up with random motivation prompts
+- Date+time based scheduling for callbacks
+
+## All Completed Features
+- 12 dashboards, JWT auth, proxy login (new tab)
+- Commission rates: proper form editor (TC/Agent/Mgr/SM categories)
+- Settlement charge: % or flat amount
+- Finance: cash/bank with employee cash tracking, reset, auto-reversal on delete
+- Expense approval with cash/bank source selection + "Debited From" column
+- Investment: main/sub partner + delete with password
+- Tasks: 4 phases (pending→started→ongoing→completed) with proof upload
 - Content Strategist: create+script, select videographer/editor, auto-forward
-- HR Manager: employee directory+payroll, monthly filter, total salary, activity monitor
-- In-House Telecaller: 8 call types, daily goals, not-interested motivation
-- Payroll: working days column
-- Mobile-optimized Agent Portal
+- HR Manager: employee directory, payroll with monthly filter + working days, activity monitor
+- In-House Telecaller: 8 call types, daily goals, motivation prompts
+- User creation: salary field + welcome email with login details
+- District assignment: admin assigns to DM, DM adds localities with AI
+- Locality → agent assignment (multiple agents per locality)
 
 ## Upcoming
 - Advanced analytics, WhatsApp integration, backend refactoring

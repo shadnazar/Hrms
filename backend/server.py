@@ -287,16 +287,38 @@ async def get_leads(status: Optional[str] = None, assigned_to: Optional[str] = N
 @api_router.get("/leads/today-calls")
 async def get_todays_calls(current_user: dict = Depends(get_current_user)):
     today = date.today().isoformat()
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
     query = {"assigned_to": current_user['id'], "$or": [
-        {"status": "new"}, {"next_follow_up_date": today},
-        {"next_relationship_date": today}, {"next_repeat_order_date": today}
+        {"status": "new"}, {"next_follow_up_date": {"$lte": today, "$ne": ""}},
+        {"next_relationship_date": {"$lte": today, "$ne": ""}},
+        {"next_repeat_order_date": {"$lte": today, "$ne": ""}},
+        {"status": "not_interested", "next_follow_up_date": {"$lte": today, "$ne": ""}},
     ]}
-    leads = await db.leads.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    leads = await db.leads.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
+    motivations = [
+        "Every 'no' is one step closer to a 'yes'! Keep pushing!",
+        "The best salespeople hear 'no' 7 times before getting a 'yes'.",
+        "Today's rejection is tomorrow's conversion. Follow up with confidence!",
+        "Offer something new — a sample, a discount, a success story. Change the angle!",
+        "Persistence is the key. This customer just needs the right moment.",
+        "Remember: they said no to the offer, not to you. Try again differently!",
+    ]
+    import random
     for l in leads:
         l['call_type'] = 'new'
-        if l.get('next_repeat_order_date') == today: l['call_type'] = 'repeat_order'
-        elif l.get('next_relationship_date') == today: l['call_type'] = 'relationship'
-        elif l.get('next_follow_up_date') == today: l['call_type'] = 'follow_up'
+        if l.get('next_repeat_order_date') and l['next_repeat_order_date'] <= today and l.get('last_order_date'):
+            l['call_type'] = 'repeat_order'
+            l['call_label'] = 'REPEAT CUSTOMER'
+        elif l.get('next_relationship_date') and l['next_relationship_date'] <= today:
+            l['call_type'] = 'relationship'
+            l['call_label'] = 'RELATIONSHIP CALL'
+        elif l.get('next_follow_up_date') and l['next_follow_up_date'] <= today:
+            l['call_type'] = 'follow_up'
+            l['call_label'] = 'FOLLOW UP'
+        if l.get('status') == 'not_interested':
+            l['call_type'] = 'not_interested_followup'
+            l['call_label'] = 'RE-ENGAGE'
+            l['motivation'] = random.choice(motivations)
     return {"leads": leads}
 
 @api_router.post("/leads")
@@ -581,27 +603,41 @@ async def get_hr_team(current_user: dict = Depends(get_current_user)):
     return {"hr_team": await db.hr_team.find({}, {"_id": 0}).to_list(100)}
 
 def _create_user_factory(coll_name, id_prefix, default_pw, extra_fields=None):
-    async def create_user(data: dict, current_user: dict = Depends(get_current_user)):
+    async def create_user(data: dict, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
         email = data.get("email","").lower()
         if await db[coll_name].find_one({"email": email}): raise HTTPException(status_code=400, detail="Email exists")
+        pw = data.get("password", default_pw)
         u = {"id": f"{id_prefix}-{uuid.uuid4().hex[:6]}", "email": email, "name": data.get("name",""),
-             "password_hash": hash_password(data.get("password", default_pw)),
+             "password_hash": hash_password(pw), "salary": data.get("salary", 0),
              "created_at": datetime.now(timezone.utc).isoformat()}
         if extra_fields:
             for k,v in extra_fields.items(): u[k] = data.get(k, v)
         await db[coll_name].insert_one(u); u.pop("_id",None); u.pop("password_hash",None)
+        # Send welcome email
+        if SMTP_EMAIL and SMTP_PASSWORD:
+            try:
+                msg = MIMEMultipart()
+                msg['Subject'] = f"Welcome to Celesta Glow - Your Login Details"
+                msg['From'] = SMTP_EMAIL; msg['To'] = email
+                body = f"Hi {data.get('name','')},\n\nWelcome to Celesta Glow CRM!\n\nYour login details:\nEmail: {email}\nPassword: {pw}\n\nPlease login and change your password.\n\nBest regards,\nCelesta Glow Team"
+                msg.attach(MIMEText(body, 'plain'))
+                with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
+                    s.login(SMTP_EMAIL, SMTP_PASSWORD); s.send_message(msg)
+            except Exception as e: logger.error(f"Welcome email failed: {e}")
         return {"user": u, "message": f"{coll_name} created"}
     return create_user
 
 api_router.add_api_route("/telecallers", _create_user_factory("telecallers","tc","tc123",{"status":"active","commission_earned":0,"total_calls":0,"conversions":0,"language":""}), methods=["POST"])
 api_router.add_api_route("/agents", _create_user_factory("agents","agent","agent123",{"district":"","area":"","region_id":"","status":"active","inventory":{},"commission_earned":0,"total_sales":0}), methods=["POST"])
-api_router.add_api_route("/managers", _create_user_factory("managers","mgr","mgr123",{"region_id":"","commission_earned":0}), methods=["POST"])
+api_router.add_api_route("/managers", _create_user_factory("managers","mgr","mgr123",{"region_id":"","commission_earned":0,"assigned_districts":[]}), methods=["POST"])
 api_router.add_api_route("/sales-managers", _create_user_factory("sales_managers","sm","sm123",{"commission_earned":0}), methods=["POST"])
 api_router.add_api_route("/finance-managers", _create_user_factory("finance_managers","fin","fin123",{}), methods=["POST"])
 api_router.add_api_route("/hr-managers", _create_user_factory("hr_managers","hr","hr123",{}), methods=["POST"])
 api_router.add_api_route("/social-media-managers", _create_user_factory("social_media_managers","smm","social123",{}), methods=["POST"])
 api_router.add_api_route("/inhouse-telecallers", _create_user_factory("inhouse_telecallers","iht","ih123",{"total_contacted":0,"total_followups":0}), methods=["POST"])
 api_router.add_api_route("/content-strategists", _create_user_factory("content_strategists","cs","cs123",{}), methods=["POST"])
+api_router.add_api_route("/videographers", _create_user_factory("videographers","vid","vid123",{}), methods=["POST"])
+api_router.add_api_route("/editors", _create_user_factory("editors","ed","ed123",{}), methods=["POST"])
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
@@ -624,6 +660,13 @@ async def update_user(user_id: str, data: dict, current_user: dict = Depends(get
             await log_audit("update_user", coll, user_id, current_user['id'], current_user.get('name',''), f"Updated user fields: {list(upd.keys())}")
             return {"message": "User updated"}
     raise HTTPException(status_code=404, detail="User not found")
+
+@api_router.put("/managers/{mid}/assign-districts")
+async def assign_districts(mid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    districts = data.get("districts", [])
+    await db.managers.update_one({"id": mid}, {"$set": {"assigned_districts": districts}})
+    return {"message": f"Districts assigned: {', '.join(districts)}"}
 
 # ==================== FUND REQUESTS ====================
 @api_router.post("/fund-requests")
@@ -731,7 +774,6 @@ async def process_payroll(pid: str, data: dict, current_user: dict = Depends(get
 # ==================== TASKS ====================
 @api_router.post("/tasks")
 async def create_task(data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','sales_manager','district_manager']: raise HTTPException(status_code=403)
     t = {"id": f"task-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "description": data.get("description",""),
          "assigned_to": data.get("assigned_to",""), "assigned_to_name": data.get("assigned_to_name",""),
          "assigned_to_role": data.get("assigned_to_role",""), "priority": data.get("priority","medium"),
@@ -1177,7 +1219,7 @@ async def get_influencer_stats(current_user: dict = Depends(get_current_user)):
 @api_router.post("/tasks")
 async def create_task(data: dict, current_user: dict = Depends(get_current_user)):
     t = {"id": f"task-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "description": data.get("description",""),
-         "priority": data.get("priority","medium"), "status": "pending", "phase": "added",
+         "priority": data.get("priority","medium"), "status": "pending", "phase": "pending",
          "assigned_to": data.get("assigned_to",""), "assigned_to_name": data.get("assigned_to_name",""),
          "assigned_to_role": data.get("assigned_to_role",""),
          "created_by": current_user['id'], "created_by_name": current_user.get('name',''), "created_by_role": current_user['role'],
@@ -1480,6 +1522,16 @@ async def get_finance_balance(current_user: dict = Depends(get_current_user)):
 async def get_finance_ledger(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     return {"transactions": await db.finance_ledger.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.post("/finance/reset")
+async def reset_finance(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    if data.get("password") != "XYCDF6F@123": raise HTTPException(status_code=403, detail="Wrong password")
+    await db.finance_balance.update_one({"id": "main"}, {"$set": {"cash": 0, "bank": 0}}, upsert=True)
+    await db.finance_ledger.delete_many({})
+    await db.cash_holders.delete_many({})
+    return {"message": "Finance reset to zero"}
+
 
 @api_router.post("/finance/transaction")
 async def create_manual_transaction(data: dict, current_user: dict = Depends(get_current_user)):
