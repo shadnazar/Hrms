@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, Users, ShoppingBag, IndianRupee, ClipboardList, BookOpen, Plus, Loader2, PhoneCall, MessageSquare } from "lucide-react";
+import { LogOut, Users, ShoppingBag, IndianRupee, ClipboardList, BookOpen, Plus, Loader2, PhoneCall, MessageSquare, Package } from "lucide-react";
 
 const API = "/api";
 
@@ -86,9 +86,23 @@ export default function SalesManagerDashboard() {
           <TabsContent value="instructions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Instructions</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddInstruction(true)} data-testid="add-instruction-btn"><Plus className="w-4 h-4 mr-1"/>Create</Button></div>
             <div className="space-y-3">{instructions.map(i=>(<div key={i.id} className="border border-[#E5E3DB] rounded-xl p-4"><div className="flex justify-between"><p className="font-heading font-medium">{i.title}</p><Badge variant="outline" className="text-[10px]">{i.category}</Badge></div><p className="text-sm text-[#59615D] mt-2 whitespace-pre-wrap">{i.content}</p><p className="text-xs text-[#A66E4E] mt-1">For: {i.target_role}s | By: {i.created_by_name}</p></div>))}</div>
           </div></TabsContent>
-          <TabsContent value="orders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Orders ({orders.filter(o=>o.status==="pending").length} pending)</h3></div>
-            <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["ID","Customer","Total","Type","Status","By","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{orders.map(o=>(<tr key={o.id}><td className="p-4 text-xs font-mono">{o.id}</td><td className="p-4 text-sm">{o.customer_name}</td><td className="p-4 text-sm font-semibold">Rs.{o.total_amount}</td><td className="p-4"><Badge variant="outline" className="text-[10px]">{o.payment_type}</Badge></td><td className="p-4"><Badge className={`text-[10px] ${o.status==="confirmed"?"bg-green-100 text-green-800":o.status==="pending"?"bg-yellow-100 text-yellow-800":"bg-red-100 text-red-800"}`}>{o.status}</Badge></td><td className="p-4 text-xs">{o.created_by_name}</td><td className="p-4">{o.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>approveOrder(o.id)}>Approve</Button>}</td></tr>))}</tbody></table>
+          <TabsContent value="orders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Orders ({orders.filter(o=>o.status==="pending").length} pending)</h3>
+            <div className="space-y-3">{orders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-4">
+              <div className="flex flex-col sm:flex-row justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap"><p className="font-mono text-xs">{o.id}</p><Badge className={`text-[9px] whitespace-nowrap ${o.status==="delivered"?"bg-green-100 text-green-800":o.status==="shipped"?"bg-blue-100 text-blue-800":o.status==="confirmed"?"bg-emerald-100 text-emerald-800":o.status==="pending"?"bg-yellow-100 text-yellow-800":"bg-red-100 text-red-800"}`}>{o.status?.toUpperCase()}</Badge></div>
+                  <p className="font-medium text-sm mt-1">{o.customer_name} | {o.customer_phone}</p>
+                  <p className="text-xs text-[#59615D]">{o.customer_address}</p>
+                  {o.items?.map((item,idx)=>(<p key={idx} className="text-xs text-[#59615D]">{item.product_name} x{item.quantity} = Rs.{item.price*item.quantity}</p>))}
+                  <p className="font-heading font-semibold text-[#3B5249] text-sm mt-1">Rs.{o.total_amount} ({o.payment_type}) | By: {o.created_by_name}</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  {o.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={()=>approveOrder(o.id)}>Approve</Button>}
+                  {o.status==="confirmed"&&<Button size="sm" className="rounded-full text-xs bg-blue-600 text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship`);toast.success("Shipped!");fetchData();}catch{toast.error("Failed");}}}>Ship</Button>}
+                </div>
+              </div>
+            </div>))}</div>
           </div></TabsContent>
           <TabsContent value="commissions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Commissions</h3></div>
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","User","Order","Commission","Status","Action"].map(h=><th key={h} className="text-left p-4 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>

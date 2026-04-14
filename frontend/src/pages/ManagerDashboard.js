@@ -92,6 +92,7 @@ export default function ManagerDashboard() {
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
   const pendingOrders = orders.filter(o => o.status === "pending");
+  const confirmedOrders = orders.filter(o => o.status === "confirmed");
   const pendingFunds = fundRequests.filter(f => f.status === "pending");
 
   return (
@@ -114,9 +115,24 @@ export default function ManagerDashboard() {
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="orders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB]"><div className="p-5 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Pending Orders ({pendingOrders.length})</h3></div>
-            {pendingOrders.length===0?<div className="p-10 text-center text-[#59615D]">No pending orders</div>:
-            <div className="divide-y divide-[#E5E3DB]">{pendingOrders.map(o=>(<div key={o.id} className="p-5 hover:bg-[#F9F8F6]/50" data-testid={`order-${o.id}`}><div className="flex justify-between items-start"><div><p className="font-heading font-medium">{o.id}</p><p className="text-sm text-[#59615D]">{o.customer_name} | {o.customer_phone}</p><p className="text-xs text-[#59615D]">{o.customer_address}</p>{o.items?.map((item,i)=>(<p key={i} className="text-xs text-[#59615D]">{item.product_name} x{item.quantity} = Rs.{item.price*item.quantity}</p>))}<p className="font-heading font-semibold text-[#3B5249] mt-1">Total: Rs.{o.total_amount}</p><Badge variant="outline" className="text-[10px] mt-1">{o.payment_type?.toUpperCase()} | By: {o.created_by_name}</Badge></div><div className="flex gap-2"><Button size="sm" className="rounded-full bg-[#6B8E6B] text-white" onClick={()=>approveOrder(o.id)} data-testid={`approve-${o.id}`}><Check className="w-4 h-4 mr-1"/>Approve</Button><Button size="sm" variant="outline" className="rounded-full border-red-200 text-red-600" onClick={()=>rejectOrder(o.id)} data-testid={`reject-${o.id}`}><X className="w-4 h-4"/></Button></div></div></div>))}</div>}
+          <TabsContent value="orders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Orders ({pendingOrders.length} pending, {confirmedOrders.length} to ship)</h3>
+            {orders.length===0?<div className="p-10 text-center text-[#59615D]">No orders</div>:
+            <div className="space-y-3">{orders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`order-${o.id}`}>
+              <div className="flex flex-col sm:flex-row justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap"><p className="font-mono text-xs font-medium">{o.id}</p><Badge className={`text-[9px] whitespace-nowrap ${o.status==="delivered"?"bg-green-100 text-green-800":o.status==="shipped"?"bg-blue-100 text-blue-800":o.status==="confirmed"?"bg-emerald-100 text-emerald-800":o.status==="pending"?"bg-yellow-100 text-yellow-800":"bg-red-100 text-red-800"}`}>{o.status?.toUpperCase()}</Badge></div>
+                  <p className="font-medium text-sm mt-1">{o.customer_name} | {o.customer_phone}</p>
+                  <p className="text-xs text-[#59615D]">{o.customer_address}</p>
+                  {o.items?.map((item,idx)=>(<p key={idx} className="text-xs text-[#59615D]">{item.product_name} x{item.quantity} = Rs.{item.price*item.quantity}</p>))}
+                  <p className="font-heading font-semibold text-[#3B5249] mt-1">Total: Rs.{o.total_amount} <span className="font-normal text-xs text-[#59615D]">({o.payment_type}) | By: {o.created_by_name}</span></p>
+                </div>
+                <div className="flex flex-wrap gap-2 items-start">
+                  {o.status==="pending"&&<><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={()=>approveOrder(o.id)} data-testid={`approve-${o.id}`}><Check className="w-3 h-3 mr-1"/>Approve</Button><Button size="sm" variant="outline" className="rounded-full text-xs h-7 text-red-500" onClick={()=>rejectOrder(o.id)}><X className="w-3 h-3"/></Button></>}
+                  {o.status==="confirmed"&&<Button size="sm" className="rounded-full text-xs bg-blue-600 text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship`);toast.success("Shipped!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`ship-${o.id}`}><Package className="w-3 h-3 mr-1"/>Ship Today</Button>}
+                </div>
+              </div>
+            </div>))}</div>}
           </div></TabsContent>
           <TabsContent value="agents" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Agents ({agents.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddAgent(true)} data-testid="add-agent-btn"><Plus className="w-4 h-4 mr-1"/>Add Agent</Button></div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{agents.map(a=>(<div key={a.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`agent-${a.id}`}><p className="font-heading font-medium">{a.name}</p><p className="text-xs text-[#59615D]">{a.email}</p><p className="text-xs text-[#A66E4E] mt-1"><MapPin className="w-3 h-3 inline mr-1"/>{a.area}, {a.district}</p><p className="text-xs mt-1">Sales: Rs.{a.total_sales||0} | Commission: Rs.{a.commission_earned||0}</p></div>))}</div>

@@ -115,7 +115,7 @@ async def get_current_user(request: Request):
     except jwt.InvalidTokenError: raise HTTPException(status_code=401, detail="Invalid token")
 
 # ==================== SEED DATA ====================
-COMMISSION_RATES = {"telecaller": 2, "agent": 5, "district_manager": 1, "sales_manager": 1}
+COMMISSION_RATES = {"telecaller": 8, "agent": 10, "district_manager": 1, "sales_manager": 1}
 
 SEED_PRODUCTS = [
     {"id": "prod-001", "name": "Celesta Glow SPF 50 Sunscreen", "category": "sunscreen", "price": 599, "description": "Premium SPF 50 with natural ingredients", "stock": 100},
@@ -131,15 +131,17 @@ SEED_REGIONS = [
 ]
 SEED_USERS = {
     "admins": [{"id": "admin-001", "email": "admin@celestaglow.com", "name": "Admin User", "password": "admin123"}],
-    "sales_managers": [{"id": "sm-001", "email": "salesmanager@celestaglow.com", "name": "Arun Sharma", "password": "sm123", "commission_earned": 0}],
-    "managers": [{"id": "mgr-001", "email": "manager1@celestaglow.com", "name": "Rajesh Kumar", "password": "mgr123", "region_id": "reg-001", "commission_earned": 0}],
+    "sales_managers": [{"id": "sm-001", "email": "salesmanager@celestaglow.com", "name": "Hubby Brahman", "password": "sm123", "commission_earned": 0}],
+    "managers": [{"id": "mgr-001", "email": "manager1@celestaglow.com", "name": "Karim PK", "password": "mgr123", "region_id": "reg-001", "commission_earned": 0}],
     "telecallers": [
         {"id": "tc-001", "email": "telecaller1@celestaglow.com", "name": "Priya Nair", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
-        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0}
+        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
+        {"id": "tc-003", "email": "telecaller3@celestaglow.com", "name": "Sneha Thomas", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0}
     ],
     "agents": [
         {"id": "agent-001", "email": "agent1@celestaglow.com", "name": "Suresh Pillai", "password": "agent123", "district": "Ernakulam", "area": "Kakkanad", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
-        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0}
+        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
+        {"id": "agent-003", "email": "agent3@celestaglow.com", "name": "Rahul Vijay", "password": "agent123", "district": "Ernakulam", "area": "Edappally", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0}
     ],
     "finance_managers": [{"id": "fin-001", "email": "finance@celestaglow.com", "name": "Lakshmi Devi", "password": "fin123"}],
     "hr_managers": [{"id": "hr-001", "email": "hrmanager@celestaglow.com", "name": "Meera Nair", "password": "hr123"}],
@@ -367,7 +369,7 @@ async def create_order(data: dict, background_tasks: BackgroundTasks, current_us
         "status": "pending", "lead_id": data.get("lead_id", ""),
         "created_by": current_user['id'], "created_by_role": current_user['role'],
         "created_by_name": current_user.get('name', ''),
-        "approved_by": None, "approved_at": None,
+        "approved_by": None, "approved_at": None, "shipped_at": None, "delivered_at": None,
         "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()
     }
     await db.orders.insert_one(order)
@@ -386,28 +388,6 @@ async def approve_order(order_id: str, background_tasks: BackgroundTasks, curren
     now = datetime.now(timezone.utc).isoformat()
     await db.orders.update_one({"id": order_id}, {"$set": {"status": "confirmed", "approved_by": current_user['id'], "approved_at": now, "updated_at": now}})
     await log_audit("approve_order", "order", order_id, current_user['id'], current_user.get('name',''), f"Approved order Rs.{order['total_amount']}")
-    # Commission for creator
-    cr = order['created_by_role']
-    pct = COMMISSION_RATES.get(cr, 0)
-    amt = round(order['total_amount'] * pct / 100, 2)
-    comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": order['created_by'], "user_role": cr,
-            "user_name": order.get('created_by_name',''), "order_id": order_id,
-            "order_amount": order['total_amount'], "commission_percentage": pct,
-            "commission_amount": amt, "status": "pending", "created_at": now, "paid_at": None, "paid_via": None, "notes": ""}
-    await db.commissions.insert_one(comm)
-    comm.pop("_id", None)
-    coll_map = {"telecaller": "telecallers", "agent": "agents", "district_manager": "managers", "sales_manager": "sales_managers"}
-    if cr in coll_map: await db[coll_map[cr]].update_one({"id": order['created_by']}, {"$inc": {"commission_earned": amt}})
-    # Manager commission
-    mpct = COMMISSION_RATES.get(current_user['role'], 0)
-    if mpct and current_user['id'] != order['created_by']:
-        mamt = round(order['total_amount'] * mpct / 100, 2)
-        mc = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": current_user['id'], "user_role": current_user['role'],
-              "user_name": current_user.get('name',''), "order_id": order_id, "order_amount": order['total_amount'],
-              "commission_percentage": mpct, "commission_amount": mamt, "status": "pending", "created_at": now, "paid_at": None, "paid_via": None, "notes": "Approval commission"}
-        await db.commissions.insert_one(mc)
-        if current_user['role'] in coll_map: await db[coll_map[current_user['role']]].update_one({"id": current_user['id']}, {"$inc": {"commission_earned": mamt}})
-    # Repeat order scheduling on lead
     if order.get('lead_id'):
         today = date.today()
         await db.leads.update_one({"id": order['lead_id']}, {"$set": {
@@ -416,7 +396,43 @@ async def approve_order(order_id: str, background_tasks: BackgroundTasks, curren
             "next_repeat_order_date": (today + timedelta(days=35)).isoformat(),
             "updated_at": now
         }})
-    return {"message": "Order approved", "commission": comm}
+    return {"message": "Order approved - ready to ship"}
+
+@api_router.put("/orders/{order_id}/ship")
+async def ship_order(order_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['district_manager', 'admin', 'sales_manager', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order: raise HTTPException(status_code=404)
+    if order['status'] != 'confirmed': raise HTTPException(status_code=400, detail="Order must be confirmed first")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.orders.update_one({"id": order_id}, {"$set": {"status": "shipped", "shipped_at": now, "updated_at": now}})
+    await log_audit("ship_order", "order", order_id, current_user['id'], current_user.get('name',''), f"Shipped order Rs.{order['total_amount']}")
+    return {"message": "Order marked as shipped"}
+
+@api_router.put("/orders/{order_id}/deliver")
+async def deliver_order(order_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admin can mark delivered")
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order: raise HTTPException(status_code=404)
+    if order['status'] != 'shipped': raise HTTPException(status_code=400, detail="Order must be shipped first")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.orders.update_one({"id": order_id}, {"$set": {"status": "delivered", "delivered_at": now, "updated_at": now}})
+    await log_audit("deliver_order", "order", order_id, current_user['id'], current_user.get('name',''), f"Delivered order Rs.{order['total_amount']}")
+    # Credit commission on delivery
+    cr = order['created_by_role']
+    pct = COMMISSION_RATES.get(cr, 0)
+    amt = round(order['total_amount'] * pct / 100, 2)
+    if amt > 0:
+        comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": order['created_by'], "user_role": cr,
+                "user_name": order.get('created_by_name',''), "order_id": order_id,
+                "order_amount": order['total_amount'], "commission_percentage": pct,
+                "commission_amount": amt, "status": "pending", "created_at": now, "paid_at": None, "paid_via": None, "notes": ""}
+        await db.commissions.insert_one(comm)
+        coll_map = {"telecaller": "telecallers", "agent": "agents", "district_manager": "managers", "sales_manager": "sales_managers"}
+        if cr in coll_map: await db[coll_map[cr]].update_one({"id": order['created_by']}, {"$inc": {"commission_earned": amt}})
+    return {"message": "Order delivered - commission credited"}
 
 @api_router.put("/orders/{order_id}/reject")
 async def reject_order(order_id: str, data: dict, current_user: dict = Depends(get_current_user)):
@@ -1087,6 +1103,62 @@ async def api_root():
 @api_router.get("/health")
 async def health():
     return {"status": "healthy"}
+
+@api_router.post("/admin/clear-data")
+async def clear_data(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    colls = data.get("collections", [])
+    cleared = []
+    for c in colls:
+        if c in ["fund_requests","expenses","investments","audit_logs","orders","leads","commissions","payroll"]:
+            await db[c].delete_many({})
+            cleared.append(c)
+    # Reset commission_earned on all user collections
+    if "commissions" in colls:
+        for uc in ["telecallers","agents","managers","sales_managers"]:
+            await db[uc].update_many({}, {"$set": {"commission_earned": 0}})
+    return {"message": f"Cleared: {', '.join(cleared)}"}
+
+@api_router.get("/commissions/summary")
+async def get_commission_summary(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','sales_manager','district_manager','finance_manager']: raise HTTPException(status_code=403)
+    comms = await db.commissions.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    today = date.today()
+    week_start = (today - timedelta(days=today.weekday())).isoformat()
+    month_start = today.replace(day=1).isoformat()
+    by_user = {}
+    for c in comms:
+        uid = c['user_id']
+        if uid not in by_user:
+            by_user[uid] = {"user_id": uid, "user_name": c.get('user_name',''), "user_role": c.get('user_role',''),
+                            "total": 0, "weekly": 0, "monthly": 0, "pending": 0, "paid": 0, "orders": []}
+        by_user[uid]["total"] += c['commission_amount']
+        if c.get('created_at','')[:10] >= week_start: by_user[uid]["weekly"] += c['commission_amount']
+        if c.get('created_at','')[:10] >= month_start: by_user[uid]["monthly"] += c['commission_amount']
+        if c['status'] == 'pending': by_user[uid]["pending"] += c['commission_amount']
+        if c['status'] == 'paid': by_user[uid]["paid"] += c['commission_amount']
+        by_user[uid]["orders"].append({"order_id": c['order_id'], "amount": c['commission_amount'],
+            "order_amount": c.get('order_amount',0), "date": c.get('created_at','')[:10], "status": c['status']})
+    for v in by_user.values():
+        v["total"] = round(v["total"], 2); v["weekly"] = round(v["weekly"], 2)
+        v["monthly"] = round(v["monthly"], 2); v["pending"] = round(v["pending"], 2); v["paid"] = round(v["paid"], 2)
+    return {"agents": list(by_user.values()), "total_weekly": round(sum(v["weekly"] for v in by_user.values()),2), "total_monthly": round(sum(v["monthly"] for v in by_user.values()),2)}
+
+@api_router.get("/ai/generate-districts/{state_name}")
+async def generate_districts_for_state(state_name: str, current_user: dict = Depends(get_current_user)):
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"dist-{uuid.uuid4().hex[:8]}",
+            system_message="You are a geography expert for India. Return ONLY a JSON array of district name strings for the given state. No explanations."
+        ).with_model("gemini","gemini-2.5-flash")
+        resp = await chat.send_message(UserMessage(text=f"List all districts of {state_name} state in India. Return as JSON array of strings."))
+        text = resp.strip()
+        for prefix in ["```json","```"]:
+            if text.startswith(prefix): text = text[len(prefix):]
+        if text.endswith("```"): text = text[:-3]
+        return {"districts": json.loads(text.strip())}
+    except Exception as e:
+        return {"districts": [], "error": str(e)}
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])

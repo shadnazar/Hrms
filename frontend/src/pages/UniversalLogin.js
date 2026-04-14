@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Loader2, Eye, EyeOff } from "lucide-react";
 
 const API = "/api";
-const BG_IMAGE = "https://images.unsplash.com/photo-1672919122361-4b9151167439?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxrZXJhbGElMjBuYXR1cmUlMjBhZXN0aGV0aWN8ZW58MHx8fHwxNzc2MTY1MDk3fDA&ixlib=rb-4.1.0&q=85";
+const BG_IMAGE = "";
 const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance", hr_manager: "/hr-manager", social_media_manager: "/social-media", inhouse_telecaller: "/influencer-outreach", content_strategist: "/content-strategist" };
 
 export default function UniversalLogin() {
@@ -50,11 +50,9 @@ export default function UniversalLogin() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden" data-testid="login-page">
-      <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${BG_IMAGE})` }} />
-      <div className="absolute inset-0 bg-black/50" />
-      <div className="relative z-10 w-full max-w-md mx-4 animate-fade-in">
-        <div className="backdrop-blur-xl bg-white/75 rounded-2xl border border-white/30 p-8 shadow-2xl">
+    <div className="min-h-screen flex items-center justify-center bg-white" data-testid="login-page">
+      <div className="w-full max-w-md mx-4">
+        <div className="bg-white rounded-2xl border border-[#E5E3DB] p-8 shadow-lg">
           <div className="text-center mb-8">
             <h1 className="font-heading text-3xl sm:text-4xl font-light tracking-tight text-[#2C3531]">
               Celesta <span className="font-semibold text-[#3B5249]">Glow</span>
@@ -82,5 +80,6 @@ export default function UniversalLogin() {
         </div>
       </div>
     </div>
+
   );
 }
