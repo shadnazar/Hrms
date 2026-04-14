@@ -1,0 +1,103 @@
+{
+  "theme": "Light",
+  "archetype": "Archetype 1 (Organic & Earthy)",
+  "typography": {
+    "heading_font": "Manrope",
+    "body_font": "Work Sans",
+    "mono_font": "JetBrains Mono",
+    "scale": {
+      "h1": "text-4xl sm:text-5xl font-light tracking-tight",
+      "h2": "text-2xl sm:text-3xl font-medium tracking-tight",
+      "h3": "text-xl sm:text-2xl font-medium",
+      "h4": "text-lg font-semibold",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm text-muted-foreground uppercase tracking-[0.2em]"
+    }
+  },
+  "colors": {
+    "primary": "#3B5249",
+    "primary_hover": "#4F6B60",
+    "secondary": "#A66E4E",
+    "secondary_hover": "#B88262",
+    "background": "#F9F8F6",
+    "surface": "#FFFFFF",
+    "text_primary": "#2C3531",
+    "text_secondary": "#59615D",
+    "border": "#E5E3DB",
+    "success": "#6B8E6B",
+    "warning": "#D4A373",
+    "error": "#B75D69"
+  },
+  "layout": {
+    "spacing_scale": "Tailwind standard, but generous: p-6, p-8, gap-6, gap-8",
+    "container_max_width": "max-w-7xl mx-auto",
+    "mobile_first": true,
+    "grid_patterns": {
+      "telecaller_dashboard": "Centered mobile-first view on desktop (max-w-md), floating action button for order creation.",
+      "manager_dashboard": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 bento grid for analytics, pure white flat cards with 1px border."
+    },
+    "borderRadius": "rounded-2xl for cards, rounded-full for buttons"
+  },
+  "components": {
+    "cards": "Flat solid surfaces (NO shadows by default, subtle shadow-sm on hover). 1px solid border (#E5E3DB). Inner padding p-6.",
+    "buttons": "Rounded-full for main actions. Deep Sage (#3B5249) for primary, Terracotta (#A66E4E) for secondary/urgent. Text color must explicitly be white on hover.",
+    "inputs": "Shadcn defaults modified to rounded-xl, border-[#E5E3DB], focus:ring-[#3B5249]",
+    "navigation": "Sticky top nav with backdrop-blur-xl bg-[#F9F8F6]/80. Bottom tab bar for mobile telecaller view.",
+    "tables": "Data density with generous padding (p-4). Header uppercase tracking-wider text-xs. Alternate row subtle background if needed."
+  },
+  "motion": {
+    "hover": "transition-all duration-300 ease-out",
+    "card_hover": "hover:-translate-y-1 hover:shadow-md",
+    "page_transition": "framer-motion initial opacity 0, y 10 -> animate opacity 1, y 0"
+  },
+  "media": {
+    "login_background": {
+      "url": "https://images.unsplash.com/photo-1672919122361-4b9151167439?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxrZXJhbGElMjBuYXR1cmUlMjBhZXN0aGV0aWN8ZW58MHx8fHwxNzc2MTY1MDk3fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Kerala sunset palm trees marsh, used as the cinematic background for the universal login page with a bg-black/40 overlay."
+    },
+    "logo": {
+      "url": "https://images.unsplash.com/photo-1704213684422-cd2543e560d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzV8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwYmVhdXR5JTIwY29tcGFueSUyMGxvZ298ZW58MHx8fHwxNzc2MTY1MDk3fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Company logo for navbar and login screen"
+    },
+    "skincare_products": [
+      {
+        "url": "https://images.unsplash.com/photo-1614159102625-41ceafda13e9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwxfHxza2luY2FyZSUyMHByb2R1Y3RzJTIwZmxhdGxheXxlbnwwfHx8fDE3NzYxNjUwOTd8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Green and white skincare product thumbnail for inventory/order creation."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1656103743424-acfe3183d435?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwzfHxza2luY2FyZSUyMHByb2R1Y3RzJTIwZmxhdGxheXxlbnwwfHx8fDE3NzYxNjUwOTd8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Honey jar style beauty product thumbnail for inventory/order creation."
+      }
+    ],
+    "avatars": [
+      {
+        "url": "https://images.unsplash.com/photo-1762522927402-f390672558d8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTV8MHwxfHNlYXJjaHwzfHxwcm9mZXNzaW9uYWwlMjBzbWlsaW5nJTIwaGVhZHNob3R8ZW58MHx8fHwxNzc2MTY1MDg2fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Manager avatar"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1762522921456-cdfe882d36c3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTV8MHwxfHNlYXJjaHw0fHxwcm9mZXNzaW9uYWwlMjBzbWlsaW5nJTIwaGVhZHNob3R8ZW58MHx8fHwxNzc2MTY1MDg2fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Agent/Telecaller avatar"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1576558656222-ba66febe3dec?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTV8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBzbWlsaW5nJTIwaGVhZHNob3R8ZW58MHx8fHwxNzc2MTY1MDg2fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Customer avatar"
+      }
+    ]
+  },
+  "icons": {
+    "library": "lucide-react",
+    "stroke_width": "1.5",
+    "size": "w-5 h-5"
+  },
+  "instructions_to_main_agent": [
+    "Build a mobile-first UI for the Telecaller Dashboard, using a centered max-w-md container if viewed on desktop, resembling a mobile app screen.",
+    "Implement a bottom sheet or floating action button (FAB) for the Telecaller to quickly parse leads using Gemini AI and create orders.",
+    "The Manager and Admin Dashboards should use a dense data bento-grid layout, avoiding the mobile restriction, utilizing the full width with max-w-7xl.",
+    "Do NOT use pure white (#FFFFFF) for the main background. Use #F9F8F6 (Warm off-white) to give the organic/earthy feel.",
+    "Use pure white (#FFFFFF) for the surface of cards, with a 1px border (#E5E3DB) and NO default box-shadow. Add a subtle shadow ONLY on hover.",
+    "All headings must use Manrope and body text Work Sans. Remember the hierarchy gap rule.",
+    "The login page must have the 'login_background' image covering the screen with a glassmorphism card (backdrop-blur-xl bg-white/70) in the center containing the universal login form.",
+    "Always use data-testid for all interactive elements (buttons, inputs, links).",
+    "Currency formatting must be in INR (₹)."
+  ]
+}
