@@ -113,6 +113,7 @@ export default function AdminCRMPanel() {
     catch(e){toast.error(e.response?.data?.detail||"Failed");}
   };
   const proxyLogin = async (u) => {
+    const newTab = window.open('about:blank', '_blank');
     try {
       const { data } = await axios.post(`${API}/admin/proxy-login/${u.id}`);
       const baseUrl = window.location.origin;
@@ -121,9 +122,10 @@ export default function AdminCRMPanel() {
         proxy_user: JSON.stringify(data.user),
         proxy_route: data.route
       });
-      window.open(`${baseUrl}/login?${params.toString()}`, '_blank');
-      toast.success(`Opening ${u.name}'s dashboard in new tab`);
-    } catch(e) { toast.error(e.response?.data?.detail || "Failed to proxy login"); }
+      if (newTab) { newTab.location.href = `${baseUrl}/login?${params.toString()}`; }
+      else { window.location.href = `${baseUrl}/login?${params.toString()}`; }
+      toast.success(`Opening ${u.name}'s dashboard`);
+    } catch(e) { if (newTab) newTab.close(); toast.error(e.response?.data?.detail || "Failed"); }
   };
   const approveFund = async(id,status)=>{try{await axios.put(`${API}/fund-requests/${id}/approve`,{status});toast.success("Updated");fetchData();}catch{toast.error("Failed");}};
   const approveExpense = async(id,status)=>{try{await axios.put(`${API}/expenses/${id}/approve`,{status});toast.success("Updated");fetchData();}catch{toast.error("Failed");}};
