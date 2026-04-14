@@ -44,6 +44,8 @@ export default function AdminCRMPanel() {
   const [regions, setRegions] = useState([]);
   const [products, setProducts] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
+  const [finLedger, setFinLedger] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -57,6 +59,8 @@ export default function AdminCRMPanel() {
   const [showState, setShowState] = useState(false);
   const [showProduct, setShowProduct] = useState(false);
   const [showFundRequest, setShowFundRequest] = useState(false);
+  const [showFinTxn, setShowFinTxn] = useState(false);
+  const [showFinTransfer, setShowFinTransfer] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [createRole, setCreateRole] = useState("telecaller");
@@ -72,6 +76,8 @@ export default function AdminCRMPanel() {
   const [stateLoading, setStateLoading] = useState(false);
   const [productForm, setProductForm] = useState({name:"",category:"sunscreen",price:0,description:"",stock:0});
   const [fundForm, setFundForm] = useState({amount:0,reason:"",category:"general"});
+  const [finTxnForm, setFinTxnForm] = useState({type:"credit",amount:0,category:"manual",description:"",method:"bank"});
+  const [finTransferForm, setFinTransferForm] = useState({amount:0,direction:"cash_to_bank"});
 
   const fetchData = useCallback(async () => {
     try {
@@ -85,6 +91,9 @@ export default function AdminCRMPanel() {
       setFundRequests(r[4].data.fund_requests);setExpenses(r[5].data.expenses);setPayroll(r[6].data.payroll);
       setInvestments(r[7].data.investments);setHrTeam(r[8].data.hr_team);setContent(r[9].data.content);
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
+      // Fetch finance data
+      try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,6 +160,14 @@ export default function AdminCRMPanel() {
     if(!fundForm.amount||!fundForm.reason)return toast.error("Fill amount and reason");
     try{await axios.post(`${API}/fund-requests`,fundForm);toast.success("Fund request submitted!");setShowFundRequest(false);setFundForm({amount:0,reason:"",category:"general"});fetchData();}catch{toast.error("Failed");}
   };
+  const handleFinTxn = async()=>{
+    if(!finTxnForm.amount||finTxnForm.amount<=0)return toast.error("Enter valid amount");
+    try{await axios.post(`${API}/finance/transaction`,finTxnForm);toast.success("Transaction recorded!");setShowFinTxn(false);setFinTxnForm({type:"credit",amount:0,category:"manual",description:"",method:"bank"});fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}
+  };
+  const handleFinTransfer = async()=>{
+    if(!finTransferForm.amount||finTransferForm.amount<=0)return toast.error("Enter valid amount");
+    try{await axios.post(`${API}/finance/transfer`,finTransferForm);toast.success("Transfer complete!");setShowFinTransfer(false);setFinTransferForm({amount:0,direction:"cash_to_bank"});fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}
+  };
   const logout = () => {localStorage.clear();navigate("/login");};
   if(loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]"/></div>;
 
@@ -184,7 +201,7 @@ export default function AdminCRMPanel() {
 
         <Tabs defaultValue="users" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
+            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-2.5 py-1.5" data-testid={`admin-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -312,6 +329,39 @@ export default function AdminCRMPanel() {
           <TabsContent value="leads"><div className="bg-white rounded-xl border border-[#E5E3DB] overflow-x-auto"><div className="p-4 border-b border-[#E5E3DB]"><h3 className="font-heading text-lg font-medium">Leads ({leads.length})</h3></div>
             <table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Name","Phone","Source","Status","Interest","Repeat","Created"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{leads.filter(l=>!search||l.name?.toLowerCase().includes(search.toLowerCase())||l.phone_number?.includes(search)).map(l=>(<tr key={l.id}><td className="p-3 font-medium">{l.name}</td><td className="p-3">{l.phone_number}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{l.source}</Badge></td><td className="p-3"><Badge className={`text-[9px] whitespace-nowrap ${l.status==="converted"?"bg-green-100 text-green-800":"bg-gray-100 text-gray-800"}`}>{l.status?.replace(/_/g," ")}</Badge></td><td className="p-3">{l.product_interest}</td><td className="p-3 text-xs">{l.next_repeat_order_date||"-"}</td><td className="p-3 text-xs">{l.created_at?.slice(0,10)}</td></tr>))}</tbody></table>
+          </div></TabsContent>
+
+
+          {/* FINANCE TAB — Cash & Bank Balance */}
+          <TabsContent value="finance"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Cash & Bank Balance</h3>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>setShowFinTransfer(true)} data-testid="transfer-btn">Transfer</Button>
+                <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowFinTxn(true)} data-testid="add-txn-btn"><Plus className="w-3 h-3 mr-1"/>Add Entry</Button>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-4 mb-6">
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Cash in Hand</p><p className="font-heading text-2xl font-bold text-[#A66E4E]" data-testid="cash-balance">Rs.{finBalance.cash}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Bank Account</p><p className="font-heading text-2xl font-bold text-[#3B5249]" data-testid="bank-balance">Rs.{finBalance.bank}</p></div>
+              <div className="bg-[#3B5249] rounded-xl p-4 text-center"><p className="text-xs text-white/70 uppercase">Working Capital</p><p className="font-heading text-2xl font-bold text-white" data-testid="total-balance">Rs.{finBalance.total}</p></div>
+            </div>
+            <h4 className="font-heading text-sm font-medium mb-3">Transaction History</h4>
+            {finLedger.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No transactions yet</p>:
+            <div className="space-y-2 max-h-96 overflow-y-auto">{finLedger.map(t=>(
+              <div key={t.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center" data-testid={`txn-${t.id}`}>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge className={`text-[9px] ${t.type==="credit"?"bg-green-100 text-green-800":t.type==="debit"?"bg-red-100 text-red-800":"bg-blue-100 text-blue-800"}`}>{t.type?.toUpperCase()}</Badge>
+                    <Badge variant="outline" className="text-[9px] capitalize">{t.method}</Badge>
+                    <Badge variant="outline" className="text-[9px] capitalize">{t.category?.replace(/_/g," ")}</Badge>
+                  </div>
+                  <p className="text-xs text-[#59615D] mt-1">{t.description}</p>
+                  <p className="text-[10px] text-[#59615D]">{t.created_at?.slice(0,16).replace("T"," ")}</p>
+                </div>
+                <p className={`font-heading font-semibold ${t.type==="credit"?"text-[#6B8E6B]":"text-[#B75D69]"}`}>{t.type==="credit"?"+":t.type==="debit"?"-":""}Rs.{t.amount}</p>
+              </div>
+            ))}</div>}
           </div></TabsContent>
 
           {/* FUNDS TAB - with admin fund request */}
@@ -483,6 +533,26 @@ export default function AdminCRMPanel() {
         <div><Label className="text-xs font-medium">Category</Label><Select value={fundForm.category} onValueChange={v=>setFundForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="general">General</SelectItem><SelectItem value="marketing">Marketing</SelectItem><SelectItem value="inventory">Inventory</SelectItem><SelectItem value="operations">Operations</SelectItem><SelectItem value="travel">Travel</SelectItem></SelectContent></Select></div>
         <div><Label className="text-xs font-medium">Reason / Purpose</Label><Textarea value={fundForm.reason} onChange={e=>setFundForm(f=>({...f,reason:e.target.value}))} placeholder="Explain why funds are needed..." className="rounded-xl" data-testid="admin-fund-reason"/></div>
         <Button onClick={handleFundRequest} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-fund-request-btn">Submit Request</Button>
+      </div></DialogContent></Dialog>
+
+      {/* FINANCE TRANSACTION */}
+      <Dialog open={showFinTxn} onOpenChange={setShowFinTxn}><DialogContent className="rounded-2xl" data-testid="fin-txn-dialog"><DialogHeader><DialogTitle className="font-heading">Record Transaction</DialogTitle></DialogHeader><div className="space-y-3">
+        <div><Label className="text-xs font-medium">Type</Label><Select value={finTxnForm.type} onValueChange={v=>setFinTxnForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="credit">Credit (Money In)</SelectItem><SelectItem value="debit">Debit (Money Out)</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Amount (Rs.)</Label><Input type="number" value={finTxnForm.amount} onChange={e=>setFinTxnForm(f=>({...f,amount:Number(e.target.value)}))} placeholder="Enter amount" className="rounded-xl" data-testid="fin-txn-amount"/></div>
+        <div><Label className="text-xs font-medium">Method</Label><Select value={finTxnForm.method} onValueChange={v=>setFinTxnForm(f=>({...f,method:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Category</Label><Select value={finTxnForm.category} onValueChange={v=>setFinTxnForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="manual">Manual Entry</SelectItem><SelectItem value="customer_payment">Customer Payment</SelectItem><SelectItem value="refund">Refund</SelectItem><SelectItem value="miscellaneous">Miscellaneous</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Description</Label><Input value={finTxnForm.description} onChange={e=>setFinTxnForm(f=>({...f,description:e.target.value}))} placeholder="e.g. Cash received from customer" className="rounded-xl" data-testid="fin-txn-desc"/></div>
+        <Button onClick={handleFinTxn} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-fin-txn-btn">Record Transaction</Button>
+      </div></DialogContent></Dialog>
+
+      {/* FINANCE TRANSFER */}
+      <Dialog open={showFinTransfer} onOpenChange={setShowFinTransfer}><DialogContent className="rounded-2xl" data-testid="fin-transfer-dialog"><DialogHeader><DialogTitle className="font-heading">Transfer Funds</DialogTitle></DialogHeader><div className="space-y-3">
+        <div><Label className="text-xs font-medium">Direction</Label><Select value={finTransferForm.direction} onValueChange={v=>setFinTransferForm(f=>({...f,direction:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cash_to_bank">Cash → Bank (Deposit)</SelectItem><SelectItem value="bank_to_cash">Bank → Cash (Withdraw)</SelectItem></SelectContent></Select></div>
+        <div><Label className="text-xs font-medium">Amount (Rs.)</Label><Input type="number" value={finTransferForm.amount} onChange={e=>setFinTransferForm(f=>({...f,amount:Number(e.target.value)}))} placeholder="Transfer amount" className="rounded-xl" data-testid="fin-transfer-amount"/></div>
+        <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs">
+          <p>Current Cash: <b>Rs.{finBalance.cash}</b> | Bank: <b>Rs.{finBalance.bank}</b></p>
+        </div>
+        <Button onClick={handleFinTransfer} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-fin-transfer-btn">Transfer</Button>
       </div></DialogContent></Dialog>
     </div>
   );

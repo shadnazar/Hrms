@@ -432,6 +432,9 @@ async def deliver_order(order_id: str, current_user: dict = Depends(get_current_
         await db.commissions.insert_one(comm)
         coll_map = {"telecaller": "telecallers", "agent": "agents", "district_manager": "managers", "sales_manager": "sales_managers"}
         if cr in coll_map: await db[coll_map[cr]].update_one({"id": order['created_by']}, {"$inc": {"commission_earned": amt}})
+    # Record revenue in finance ledger
+    pay_method = "cash" if order.get('payment_type') == "cod" else "bank"
+    await record_transaction("credit", "order_revenue", order['total_amount'], f"Order {order_id} delivered - {order['customer_name']}", reference_id=order_id, method=pay_method, created_by=current_user['id'])
     return {"message": "Order delivered - commission credited"}
 
 @api_router.put("/orders/{order_id}/reject")
@@ -506,6 +509,10 @@ async def mark_paid(cid: str, data: dict, current_user: dict = Depends(get_curre
     if current_user['role'] not in ['district_manager','admin','sales_manager']: raise HTTPException(status_code=403)
     await db.commissions.update_one({"id": cid}, {"$set": {"status": "paid", "paid_at": datetime.now(timezone.utc).isoformat(), "paid_via": data.get("paid_via","bank_transfer"), "notes": data.get("notes","")}})
     await log_audit("pay_commission", "commission", cid, current_user['id'], current_user.get('name',''), "Commission paid")
+    comm = await db.commissions.find_one({"id": cid}, {"_id": 0})
+    if comm:
+        pay_method = "cash" if data.get("paid_via") == "cash" else "bank"
+        await record_transaction("debit", "commission_payout", comm['commission_amount'], f"Commission paid to {comm.get('user_name','')} for {comm.get('order_id','')}", reference_id=cid, method=pay_method, created_by=current_user['id'])
     return {"message": "Paid"}
 
 # ==================== USER MANAGEMENT ====================
@@ -658,6 +665,10 @@ async def get_expenses(current_user: dict = Depends(get_current_user)):
 async def approve_expense(eid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     await db.expenses.update_one({"id": eid}, {"$set": {"status": data.get("status","approved"), "approved_by": current_user['id']}})
+    if data.get("status") == "approved":
+        exp = await db.expenses.find_one({"id": eid}, {"_id": 0})
+        if exp:
+            await record_transaction("debit", "expense", exp['amount'], f"Expense: {exp['title']} ({exp['category']})", reference_id=eid, method="bank", created_by=current_user['id'])
     return {"message": "Expense updated"}
 
 # ==================== PAYROLL ====================
@@ -684,6 +695,9 @@ async def get_payroll(current_user: dict = Depends(get_current_user)):
 async def process_payroll(pid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
     await db.payroll.update_one({"id": pid}, {"$set": {"status": "processed", "paid_at": datetime.now(timezone.utc).isoformat(), "proof_path": data.get("proof_path","")}})
+    pr = await db.payroll.find_one({"id": pid}, {"_id": 0})
+    if pr:
+        await record_transaction("debit", "salary", pr.get('net_salary', 0), f"Salary: {pr.get('user_name','')} ({pr.get('month','')}/{pr.get('year','')})", reference_id=pid, method="bank", created_by=current_user['id'])
     return {"message": "Payroll processed"}
 
 # ==================== TASKS ====================
@@ -768,6 +782,7 @@ async def create_investment(data: dict, current_user: dict = Depends(get_current
          "source": data.get("source",""), "date": data.get("date",""), "notes": data.get("notes",""),
          "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
     await db.investments.insert_one(i); i.pop("_id",None)
+    await record_transaction("credit", "investment", data.get("amount",0), f"Investment: {data.get('title','')} from {data.get('source','')}", reference_id=i["id"], method="bank", created_by=current_user['id'])
     return {"investment": i}
 
 @api_router.get("/investments")
@@ -1094,6 +1109,61 @@ async def get_influencer_stats(current_user: dict = Depends(get_current_user)):
     products_sent = sum(1 for i in infs if i.get("status") == "product_sent")
     total_remuneration = sum(i.get("remuneration",0) for i in infs)
     return {"stats": {"total_influencers": len(infs), "today_contacted": today_contacted, "pending_followups": pending_followups, "products_sent": products_sent, "total_remuneration": total_remuneration}}
+
+# ==================== FINANCE LEDGER ====================
+async def record_transaction(txn_type, category, amount, description, reference_id="", method="bank", created_by="system"):
+    """Records a financial transaction and updates balances"""
+    txn = {"id": f"txn-{uuid.uuid4().hex[:8]}", "type": txn_type, "category": category,
+           "amount": round(amount, 2), "description": description, "reference_id": reference_id,
+           "method": method, "created_by": created_by, "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.finance_ledger.insert_one(txn)
+    # Update balance
+    bal = await db.finance_balance.find_one({"id": "main"}) or {"cash": 0, "bank": 0}
+    if txn_type == "credit":
+        if method == "cash": await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": amount}}, upsert=True)
+        else: await db.finance_balance.update_one({"id": "main"}, {"$inc": {"bank": amount}}, upsert=True)
+    elif txn_type == "debit":
+        if method == "cash": await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": -amount}}, upsert=True)
+        else: await db.finance_balance.update_one({"id": "main"}, {"$inc": {"bank": -amount}}, upsert=True)
+
+@api_router.get("/finance/balance")
+async def get_finance_balance(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    bal = await db.finance_balance.find_one({"id": "main"}, {"_id": 0})
+    if not bal:
+        bal = {"id": "main", "cash": 0, "bank": 0}
+        await db.finance_balance.insert_one(bal)
+        bal.pop("_id", None)
+    return {"balance": {"cash": round(bal.get("cash", 0), 2), "bank": round(bal.get("bank", 0), 2), "total": round(bal.get("cash", 0) + bal.get("bank", 0), 2)}}
+
+@api_router.get("/finance/ledger")
+async def get_finance_ledger(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    return {"transactions": await db.finance_ledger.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.post("/finance/transaction")
+async def create_manual_transaction(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    txn_type = data.get("type", "credit")
+    amount = data.get("amount", 0)
+    if amount <= 0: raise HTTPException(status_code=400, detail="Amount must be positive")
+    await record_transaction(txn_type, data.get("category", "manual"), amount,
+        data.get("description", "Manual entry"), method=data.get("method", "bank"), created_by=current_user['id'])
+    return {"message": "Transaction recorded"}
+
+@api_router.post("/finance/transfer")
+async def transfer_funds(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    amount = data.get("amount", 0)
+    direction = data.get("direction", "cash_to_bank")
+    if amount <= 0: raise HTTPException(status_code=400, detail="Amount must be positive")
+    if direction == "cash_to_bank":
+        await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": -amount, "bank": amount}}, upsert=True)
+        await record_transaction("transfer", "internal", amount, f"Cash to Bank transfer Rs.{amount}", method="transfer", created_by=current_user['id'])
+    else:
+        await db.finance_balance.update_one({"id": "main"}, {"$inc": {"cash": amount, "bank": -amount}}, upsert=True)
+        await record_transaction("transfer", "internal", amount, f"Bank to Cash withdrawal Rs.{amount}", method="transfer", created_by=current_user['id'])
+    return {"message": "Transfer complete"}
 
 # ==================== ROOT ====================
 @api_router.get("/")

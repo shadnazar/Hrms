@@ -21,6 +21,8 @@ export default function FinanceManagerDashboard() {
   const [expenses, setExpenses] = useState([]);
   const [payroll, setPayroll] = useState([]);
   const [investments, setInvestments] = useState([]);
+  const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
+  const [finLedger, setFinLedger] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddInvestment, setShowAddInvestment] = useState(false);
   const [investForm, setInvestForm] = useState({ title: "", amount: 0, source: "", date: "", notes: "" });
@@ -35,6 +37,8 @@ export default function FinanceManagerDashboard() {
         axios.get(`${API}/payroll`), axios.get(`${API}/investments`)
       ]);
       setStats(s.data.stats); setExpenses(e.data.expenses); setPayroll(p.data.payroll); setInvestments(i.data.investments);
+      try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,6 +62,12 @@ export default function FinanceManagerDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
+        {/* Balance Cards */}
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Cash in Hand</p><p className="font-heading text-2xl font-bold text-[#A66E4E]" data-testid="fin-cash">Rs.{finBalance.cash}</p></div>
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Bank Account</p><p className="font-heading text-2xl font-bold text-[#3B5249]" data-testid="fin-bank">Rs.{finBalance.bank}</p></div>
+          <div className="bg-[#3B5249] rounded-xl p-4 text-center"><p className="text-xs text-white/70 uppercase">Working Capital</p><p className="font-heading text-2xl font-bold text-white" data-testid="fin-total">Rs.{finBalance.total}</p></div>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
           {[{l:"Total Expenses",v:`Rs.${stats.total_expenses||0}`,i:IndianRupee,c:"#B75D69"},{l:"Pending",v:stats.pending_expenses||0,i:ClipboardList,c:"#D4A373"},{l:"Approved",v:`Rs.${stats.approved_expenses||0}`,i:Check,c:"#6B8E6B"},{l:"Investments",v:`Rs.${stats.total_investment||0}`,i:TrendingUp,c:"#3B5249"},{l:"Payroll Pending",v:stats.pending_payroll||0,i:CreditCard,c:"#A66E4E"}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3" style={{color:s.c}}/><p className="font-heading text-xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase mt-1">{s.l}</p></div>
