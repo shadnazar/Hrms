@@ -26,6 +26,8 @@ export default function ContentStrategistDashboard() {
   const [script, setScript] = useState("");
   const [deliveryLink, setDeliveryLink] = useState("");
   const [forwardForm, setForwardForm] = useState({ videographer_name: "", editor_name: "", production_notes: "" });
+  const [showCreateBrief, setShowCreateBrief] = useState(false);
+  const [briefForm, setBriefForm] = useState({ title: "", description: "", content_type: "video", pillar_name: "", script: "", needs_shoot: true, production_notes: "", due_date: "" });
 
   const fetchData = useCallback(async () => {
     try {
@@ -40,6 +42,18 @@ export default function ContentStrategistDashboard() {
   const handleScript = async () => {
     if (!script || !selected) return toast.error("Write the script");
     try { await axios.put(`${API}/content-briefs/${selected.id}`, { script, status: "scripted" }); toast.success("Script submitted!"); setShowScript(false); setScript(""); fetchData(); } catch { toast.error("Failed"); }
+  };
+
+  const handleCreateBrief = async () => {
+    if (!briefForm.title) return toast.error("Title required");
+    try {
+      const { data } = await axios.post(`${API}/content-briefs`, briefForm);
+      const status = data.brief?.status;
+      if (status === "in_production") toast.success("Brief created & auto-forwarded to Videographer + Editor!");
+      else toast.success("Brief created!");
+      setShowCreateBrief(false); setBriefForm({ title: "", description: "", content_type: "video", pillar_name: "", script: "", needs_shoot: true, production_notes: "", due_date: "" });
+      fetchData();
+    } catch { toast.error("Failed"); }
   };
 
   const handleDeliver = async () => {
@@ -80,6 +94,10 @@ export default function ContentStrategistDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <div className="flex justify-between items-center mb-4">
+          <div></div>
+          <Button className="rounded-full bg-[#3B5249] text-white text-xs" onClick={() => setShowCreateBrief(true)} data-testid="create-brief-btn"><FileText className="w-3 h-3 mr-1"/>Create Content + Script</Button>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
           <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#D4A373]">{pending.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">Pending Briefs</p></div>
           <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5"><p className="font-heading text-xl sm:text-2xl font-semibold text-[#3B5249]">{scripted.length}</p><p className="text-[10px] sm:text-xs text-[#59615D] uppercase mt-1">Scripted</p></div>
@@ -194,6 +212,22 @@ export default function ContentStrategistDashboard() {
             <Input placeholder="https://drive.google.com/..." value={deliveryLink} onChange={e=>setDeliveryLink(e.target.value)} className="rounded-xl" data-testid="delivery-link-input"/>
           </div>
           <Button onClick={handleDeliver} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-delivery-btn">Mark as Delivered</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Create Content Brief + Script Dialog */}
+      <Dialog open={showCreateBrief} onOpenChange={setShowCreateBrief}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="create-brief-dialog"><DialogHeader><DialogTitle className="font-heading">Create Content + Script</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs font-medium">Title</Label><Input value={briefForm.title} onChange={e=>setBriefForm(f=>({...f,title:e.target.value}))} placeholder="e.g. Product Launch Reel" className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Content Type</Label><Select value={briefForm.content_type} onValueChange={v=>setBriefForm(f=>({...f,content_type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="video">Video</SelectItem><SelectItem value="reel">Reel</SelectItem><SelectItem value="post">Post</SelectItem><SelectItem value="story">Story</SelectItem><SelectItem value="carousel">Carousel</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs font-medium">Content Pillar</Label><Input value={briefForm.pillar_name} onChange={e=>setBriefForm(f=>({...f,pillar_name:e.target.value}))} placeholder="e.g. Skincare Education" className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Description / Idea</Label><Textarea value={briefForm.description} onChange={e=>setBriefForm(f=>({...f,description:e.target.value}))} placeholder="Describe the content idea..." className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Script (write here to auto-forward)</Label><Textarea value={briefForm.script} onChange={e=>setBriefForm(f=>({...f,script:e.target.value}))} placeholder="Write the full script..." className="rounded-xl min-h-[100px]"/></div>
+          <div className="flex items-center gap-2"><input type="checkbox" checked={briefForm.needs_shoot} onChange={e=>setBriefForm(f=>({...f,needs_shoot:e.target.checked}))} className="rounded" id="needs-shoot"/><Label htmlFor="needs-shoot" className="text-xs">Needs video shoot (auto-forward to Videographer + Editor)</Label></div>
+          {briefForm.needs_shoot && <div><Label className="text-xs font-medium">Production Notes</Label><Input value={briefForm.production_notes} onChange={e=>setBriefForm(f=>({...f,production_notes:e.target.value}))} placeholder="Shooting instructions..." className="rounded-xl"/></div>}
+          <div><Label className="text-xs font-medium">Due Date</Label><Input type="date" value={briefForm.due_date} onChange={e=>setBriefForm(f=>({...f,due_date:e.target.value}))} className="rounded-xl"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">{briefForm.script && briefForm.needs_shoot ? "Script will be auto-forwarded to Videographer + Editor" : briefForm.script ? "Brief will be saved as scripted" : "Brief will be saved as pending"}</div>
+          <Button onClick={handleCreateBrief} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-create-brief-btn">Create & {briefForm.script && briefForm.needs_shoot ? "Auto-Forward" : "Save"}</Button>
         </div>
       </DialogContent></Dialog>
     </div>

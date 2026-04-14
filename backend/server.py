@@ -116,7 +116,7 @@ async def get_current_user(request: Request):
     except jwt.InvalidTokenError: raise HTTPException(status_code=401, detail="Invalid token")
 
 # ==================== SEED DATA ====================
-COMMISSION_RATES = {"telecaller": 8, "agent": 10, "district_manager": 1, "sales_manager": 1}
+COMMISSION_RATES = {"telecaller": 8, "agent": 10, "district_manager": 5, "sales_manager": 5}
 
 SEED_PRODUCTS = [
     {"id": "prod-001", "name": "Celesta Glow SPF 50 Sunscreen", "category": "sunscreen", "price": 599, "description": "Premium SPF 50 with natural ingredients", "stock": 100},
@@ -426,7 +426,10 @@ async def deliver_order(order_id: str, current_user: dict = Depends(get_current_
     await log_audit("deliver_order", "order", order_id, current_user['id'], current_user.get('name',''), f"Delivered order Rs.{order['total_amount']}")
     # Credit commission on delivery
     cr = order['created_by_role']
-    pct = COMMISSION_RATES.get(cr, 0)
+    rates = COMMISSION_RATES.copy()
+    cfg = await db.app_config.find_one({"key": "commission_rates"}, {"_id": 0})
+    if cfg and cfg.get("rates"): rates.update(cfg["rates"])
+    pct = rates.get(cr, 0)
     amt = round(order['total_amount'] * pct / 100, 2)
     if amt > 0:
         comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": order['created_by'], "user_role": cr,
@@ -678,11 +681,12 @@ async def approve_expense(eid: str, data: dict, current_user: dict = Depends(get
 # ==================== PAYROLL ====================
 @api_router.post("/payroll")
 async def create_payroll(data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','finance_manager','hr_manager']: raise HTTPException(status_code=403)
     pr = {"id": f"pay-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id",""), "user_name": data.get("user_name",""),
           "user_role": data.get("user_role",""), "month": data.get("month",""), "year": data.get("year",""),
           "basic_salary": data.get("basic_salary",0), "bonus": data.get("bonus",0),
           "deductions": data.get("deductions",0), "commission": data.get("commission",0),
+          "working_days": data.get("working_days", 0), "total_working_days": data.get("total_working_days", 30),
           "net_salary": data.get("basic_salary",0) + data.get("bonus",0) + data.get("commission",0) - data.get("deductions",0),
           "status": "pending", "paid_at": None, "proof_path": "",
           "created_at": datetime.now(timezone.utc).isoformat()}
@@ -1114,6 +1118,163 @@ async def get_influencer_stats(current_user: dict = Depends(get_current_user)):
     total_remuneration = sum(i.get("remuneration",0) for i in infs)
     return {"stats": {"total_influencers": len(infs), "today_contacted": today_contacted, "pending_followups": pending_followups, "products_sent": products_sent, "total_remuneration": total_remuneration}}
 
+# ==================== UNIVERSAL TASK SYSTEM ====================
+@api_router.post("/tasks")
+async def create_task(data: dict, current_user: dict = Depends(get_current_user)):
+    t = {"id": f"task-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "description": data.get("description",""),
+         "priority": data.get("priority","medium"), "status": "pending", "phase": "added",
+         "assigned_to": data.get("assigned_to",""), "assigned_to_name": data.get("assigned_to_name",""),
+         "assigned_to_role": data.get("assigned_to_role",""),
+         "created_by": current_user['id'], "created_by_name": current_user.get('name',''), "created_by_role": current_user['role'],
+         "due_date": data.get("due_date",""), "proof_url": "", "proof_type": "",
+         "completion_notes": "", "completed_at": None,
+         "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    await db.tasks.insert_one(t); t.pop("_id", None)
+    return {"task": t}
+
+@api_router.get("/tasks")
+async def get_tasks(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] in ['admin','hr_manager','sales_manager','district_manager','social_media_manager']:
+        tasks = await db.tasks.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    else:
+        tasks = await db.tasks.find({"$or": [{"assigned_to": current_user['id']}, {"created_by": current_user['id']}]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return {"tasks": tasks}
+
+@api_router.put("/tasks/{tid}")
+async def update_task(tid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    u = {}
+    if "phase" in data: u["phase"] = data["phase"]
+    if "status" in data: u["status"] = data["status"]
+    if "proof_url" in data: u["proof_url"] = data["proof_url"]
+    if "proof_type" in data: u["proof_type"] = data["proof_type"]
+    if "completion_notes" in data: u["completion_notes"] = data["completion_notes"]
+    if data.get("phase") == "completed":
+        u["completed_at"] = datetime.now(timezone.utc).isoformat()
+        u["status"] = "completed"
+    u["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.tasks.update_one({"id": tid}, {"$set": u})
+    return {"message": "Task updated"}
+
+# ==================== SETTLEMENT CHARGE CONFIG ====================
+@api_router.get("/config/settlement")
+async def get_settlement_config(current_user: dict = Depends(get_current_user)):
+    cfg = await db.app_config.find_one({"key": "settlement"}, {"_id": 0})
+    if not cfg: cfg = {"key": "settlement", "type": "percentage", "value": 0}
+    return {"settlement": cfg}
+
+@api_router.put("/config/settlement")
+async def set_settlement_config(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    await db.app_config.update_one({"key": "settlement"}, {"$set": {"type": data.get("type","percentage"), "value": data.get("value",0)}}, upsert=True)
+    return {"message": "Settlement config updated"}
+
+@api_router.get("/config/commission-rates")
+async def get_commission_rates(current_user: dict = Depends(get_current_user)):
+    cfg = await db.app_config.find_one({"key": "commission_rates"}, {"_id": 0})
+    if not cfg: cfg = {"key": "commission_rates", "rates": COMMISSION_RATES}
+    return {"config": cfg}
+
+@api_router.put("/config/commission-rates")
+async def set_commission_rates(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    rates = data.get("rates", {})
+    await db.app_config.update_one({"key": "commission_rates"}, {"$set": {"rates": rates}}, upsert=True)
+    global COMMISSION_RATES
+    COMMISSION_RATES.update(rates)
+    return {"message": "Commission rates updated"}
+
+# ==================== COMBINED SHIP+DELIVER ====================
+@api_router.put("/orders/{order_id}/ship-and-deliver")
+async def ship_and_deliver(order_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order: raise HTTPException(status_code=404)
+    if order['status'] not in ['confirmed','pending']: raise HTTPException(status_code=400, detail=f"Order is {order['status']}")
+    now = datetime.now(timezone.utc).isoformat()
+    # Get settlement config
+    settlement_cfg = await db.app_config.find_one({"key": "settlement"}, {"_id": 0}) or {"type": "percentage", "value": 0}
+    settlement_amt = 0
+    if settlement_cfg.get("value", 0) > 0:
+        if settlement_cfg["type"] == "percentage":
+            settlement_amt = round(order['total_amount'] * settlement_cfg["value"] / 100, 2)
+        else:
+            settlement_amt = settlement_cfg["value"]
+    net_order = order['total_amount'] - settlement_amt
+    await db.orders.update_one({"id": order_id}, {"$set": {
+        "status": "delivered", "approved_by": current_user['id'], "approved_at": now,
+        "shipped_at": now, "delivered_at": now, "settlement_charge": settlement_amt,
+        "net_amount": net_order, "updated_at": now
+    }})
+    await log_audit("ship_deliver", "order", order_id, current_user['id'], current_user.get('name',''), f"Ship+Deliver Rs.{order['total_amount']}")
+    # Credit commission
+    cr = order['created_by_role']
+    rates = COMMISSION_RATES.copy()
+    cfg = await db.app_config.find_one({"key": "commission_rates"}, {"_id": 0})
+    if cfg and cfg.get("rates"): rates.update(cfg["rates"])
+    pct = rates.get(cr, 0)
+    amt = round(order['total_amount'] * pct / 100, 2)
+    if amt > 0:
+        comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": order['created_by'], "user_role": cr,
+                "user_name": order.get('created_by_name',''), "order_id": order_id,
+                "order_amount": order['total_amount'], "commission_percentage": pct,
+                "commission_amount": amt, "status": "pending", "created_at": now, "paid_at": None, "paid_via": None, "notes": ""}
+        await db.commissions.insert_one(comm)
+        coll_map = {"telecaller": "telecallers", "agent": "agents", "district_manager": "managers", "sales_manager": "sales_managers"}
+        if cr in coll_map: await db[coll_map[cr]].update_one({"id": order['created_by']}, {"$inc": {"commission_earned": amt}})
+    # Revenue in finance
+    pay_method = "cash" if order.get('payment_type') == "cod" else "bank"
+    await record_transaction("credit", "order_revenue", order['total_amount'], f"Order {order_id} - {order['customer_name']}", reference_id=order_id, method=pay_method, created_by=current_user['id'])
+    if settlement_amt > 0:
+        await record_transaction("debit", "settlement_charge", settlement_amt, f"Settlement for {order_id}", reference_id=order_id, method=pay_method, created_by=current_user['id'])
+    # Update lead
+    if order.get('lead_id'):
+        today = date.today()
+        await db.leads.update_one({"id": order['lead_id']}, {"$set": {
+            "status": "converted", "last_order_date": today.isoformat(),
+            "next_repeat_order_date": (today + timedelta(days=35)).isoformat(), "updated_at": now
+        }})
+    return {"message": "Order shipped & delivered. Commission credited."}
+
+# ==================== SOCIAL MEDIA SALES TRACKING ====================
+@api_router.get("/social-media/sales-stats")
+async def get_social_sales(current_user: dict = Depends(get_current_user)):
+    orders = await db.orders.find({"status": "delivered"}, {"_id": 0}).to_list(1000)
+    total_orders = len(orders)
+    total_amount = sum(o.get('total_amount', 0) for o in orders)
+    total_pieces = sum(sum(i.get('quantity', 0) for i in o.get('items', [])) for o in orders)
+    product_wise = {}
+    for o in orders:
+        for item in o.get('items', []):
+            pn = item.get('product_name', 'Unknown')
+            if pn not in product_wise: product_wise[pn] = {"quantity": 0, "revenue": 0}
+            product_wise[pn]["quantity"] += item.get('quantity', 0)
+            product_wise[pn]["revenue"] += item.get('price', 0) * item.get('quantity', 0)
+    return {"total_orders": total_orders, "total_amount": total_amount, "total_pieces": total_pieces, "product_wise": product_wise}
+
+# ==================== CONTENT BRIEF AUTO-FORWARD ====================
+@api_router.post("/content-briefs")
+async def create_content_brief(data: dict, current_user: dict = Depends(get_current_user)):
+    brief = {"id": f"brief-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "description": data.get("description",""),
+             "content_type": data.get("content_type","video"), "pillar_name": data.get("pillar_name",""),
+             "script": data.get("script",""), "due_date": data.get("due_date",""),
+             "needs_shoot": data.get("needs_shoot", False),
+             "videographer_name": "", "editor_name": "", "production_notes": "",
+             "raw_footage_link": "", "edited_link": "", "delivery_link": "",
+             "status": "scripted" if data.get("script") else "pending",
+             "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+             "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    # Auto-forward to videographer+editor if script provided and needs shoot
+    if data.get("script") and data.get("needs_shoot"):
+        # Find videographer and editor
+        vid = await db.videographers.find_one({}, {"_id": 0})
+        ed = await db.editors.find_one({}, {"_id": 0})
+        if vid: brief["videographer_name"] = vid.get("name", "")
+        if ed: brief["editor_name"] = ed.get("name", "")
+        brief["status"] = "in_production"
+        brief["production_notes"] = data.get("production_notes", "Auto-forwarded with script")
+    await db.content_briefs.insert_one(brief); brief.pop("_id", None)
+    return {"brief": brief}
+
 # ==================== IN-HOUSE TELECALLER CALL LOGS & GOALS ====================
 @api_router.post("/inhouse/call-logs")
 async def create_call_log(data: dict, current_user: dict = Depends(get_current_user)):
@@ -1328,10 +1489,25 @@ async def get_commission_summary(current_user: dict = Depends(get_current_user))
         if c['status'] == 'paid': by_user[uid]["paid"] += c['commission_amount']
         by_user[uid]["orders"].append({"order_id": c['order_id'], "amount": c['commission_amount'],
             "order_amount": c.get('order_amount',0), "date": c.get('created_at','')[:10], "status": c['status']})
+    # Per-day breakdown
+    daily = {}
+    for c in comms:
+        d = c.get('created_at','')[:10]
+        if d not in daily: daily[d] = 0
+        daily[d] += c['commission_amount']
+    daily_list = [{"date": k, "amount": round(v,2)} for k,v in sorted(daily.items(), reverse=True)]
+    today_total = round(sum(c['commission_amount'] for c in comms if c.get('created_at','')[:10] == today.isoformat()), 2)
     for v in by_user.values():
         v["total"] = round(v["total"], 2); v["weekly"] = round(v["weekly"], 2)
         v["monthly"] = round(v["monthly"], 2); v["pending"] = round(v["pending"], 2); v["paid"] = round(v["paid"], 2)
-    return {"agents": list(by_user.values()), "total_weekly": round(sum(v["weekly"] for v in by_user.values()),2), "total_monthly": round(sum(v["monthly"] for v in by_user.values()),2)}
+        # Per day for this user
+        ud = {}
+        for o in v["orders"]:
+            d = o["date"]
+            if d not in ud: ud[d] = 0
+            ud[d] += o["amount"]
+        v["daily"] = [{"date": k, "amount": round(val,2)} for k,val in sorted(ud.items(), reverse=True)]
+    return {"agents": list(by_user.values()), "total_weekly": round(sum(v["weekly"] for v in by_user.values()),2), "total_monthly": round(sum(v["monthly"] for v in by_user.values()),2), "total_today": today_total, "daily_breakdown": daily_list[:30]}
 
 @api_router.get("/ai/generate-districts/{state_name}")
 async def generate_districts_for_state(state_name: str, current_user: dict = Depends(get_current_user)):

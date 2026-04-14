@@ -122,7 +122,7 @@ export default function InHouseTelecallerDashboard() {
             </TabsList>
 
             <TabsContent value="today"><div className="space-y-2">
-              {todayCalls.length === 0 ? <p className="text-center py-8 text-[#59615D] text-sm">No calls logged today. Start by logging a call!</p> :
+              {todayCalls.length === 0 ? <div className="text-center py-6"><p className="text-[#59615D] text-sm mb-2">No calls logged today. Start by logging a call!</p><p className="text-xs text-[#A66E4E] italic">"Every call is an opportunity. The more you connect, the more you grow!"</p></div> :
               todayCalls.map(c => (
                 <div key={c.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3">
                   <div className="flex justify-between items-start">
@@ -165,6 +165,8 @@ export default function InHouseTelecallerDashboard() {
           <div><Label className="text-xs font-medium">Contact Name</Label><Input value={callForm.contact_name} onChange={e => setCallForm(f => ({ ...f, contact_name: e.target.value }))} placeholder="Who did you call?" className="rounded-xl" data-testid="call-contact-input"/></div>
           <div><Label className="text-xs font-medium">Phone Number</Label><Input value={callForm.contact_phone} onChange={e => setCallForm(f => ({ ...f, contact_phone: e.target.value }))} placeholder="Phone number" className="rounded-xl"/></div>
           <div><Label className="text-xs font-medium">Notes</Label><Textarea value={callForm.notes} onChange={e => setCallForm(f => ({ ...f, notes: e.target.value }))} placeholder="Call summary..." className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Call Status</Label><Select value={callForm.status} onValueChange={v => setCallForm(f => ({ ...f, status: v }))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="completed">Completed</SelectItem><SelectItem value="interested">Interested</SelectItem><SelectItem value="not_interested">Not Interested</SelectItem><SelectItem value="callback">Callback Required</SelectItem><SelectItem value="no_answer">No Answer</SelectItem></SelectContent></Select></div>
+          {callForm.status === "not_interested" && <div className="bg-yellow-50 rounded-xl p-3 text-xs text-yellow-800 border border-yellow-200"><b>Motivation:</b> Not interested today doesn't mean no forever! Try a different angle next time — share a success story, offer a sample, or call back after 7 days with a new offer. Persistence converts!</div>}
           <div><Label className="text-xs font-medium">Follow-up Date (optional)</Label><Input type="date" value={callForm.follow_up_date} onChange={e => setCallForm(f => ({ ...f, follow_up_date: e.target.value }))} className="rounded-xl"/></div>
           <Button onClick={handleAddCall} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-call-btn">Log Call</Button>
         </div>

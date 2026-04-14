@@ -46,8 +46,9 @@ export default function AdminCRMPanel() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [finBalance, setFinBalance] = useState({cash:0,bank:0,total:0});
   const [finLedger, setFinLedger] = useState([]);
-  const [commSummary, setCommSummary] = useState({agents:[], total_weekly:0, total_monthly:0});
+  const [commSummary, setCommSummary] = useState({agents:[], total_weekly:0, total_monthly:0, total_today:0, daily_breakdown:[]});
   const [commExpanded, setCommExpanded] = useState(null);
+  const [settlementCfg, setSettlementCfg] = useState({type:"percentage",value:0});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -70,7 +71,7 @@ export default function AdminCRMPanel() {
   const [userForm, setUserForm] = useState({name:"",email:"",password:"",language:"",district:"",area:"",region_id:""});
   const [editForm, setEditForm] = useState({name:"",email:"",password:"",language:"",district:"",area:""});
   const [expenseForm, setExpenseForm] = useState({title:"",amount:0,category:"general",description:"",proof_path:""});
-  const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0});
+  const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0,working_days:0,total_working_days:30});
   const [investForm, setInvestForm] = useState({title:"",amount:0,source:"",date:"",notes:""});
   const [hrForm, setHrForm] = useState({name:"",role_title:"",email:"",phone:"",department:"",salary:0});
   const [contentForm, setContentForm] = useState({title:"",type:"",platform:"",assigned_to:"",budget:0,status:"draft"});
@@ -94,8 +95,8 @@ export default function AdminCRMPanel() {
       setInvestments(r[7].data.investments);setHrTeam(r[8].data.hr_team);setContent(r[9].data.content);
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
       // Fetch finance data
-      try { const [fb, fl, cs] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`)]);
-        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); } catch(e) { console.error("Finance fetch:", e); }
+      try { const [fb, fl, cs, sc] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`)]);
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,7 +337,7 @@ export default function AdminCRMPanel() {
                   </div>
                   <div className="flex flex-wrap gap-2 items-start">
                     {o.status==="pending"&&<><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/approve`);toast.success("Approved!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`approve-order-${o.id}`}><Check className="w-3 h-3 mr-1"/>Approve</Button><Button size="sm" variant="outline" className="rounded-full text-xs h-7 text-red-500" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/reject`,{reason:"Rejected"});toast.success("Rejected");fetchData();}catch{toast.error("Failed");}}}><X className="w-3 h-3"/></Button></>}
-                    {o.status==="confirmed"&&<Button size="sm" className="rounded-full text-xs bg-blue-600 text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship`);toast.success("Shipped!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`ship-order-${o.id}`}><Package className="w-3 h-3 mr-1"/>Mark Shipped</Button>}
+                    {o.status==="confirmed"&&<><Button size="sm" className="rounded-full text-xs bg-blue-600 text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship`);toast.success("Shipped!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`ship-order-${o.id}`}><Package className="w-3 h-3 mr-1"/>Mark Shipped</Button><Button size="sm" className="rounded-full text-xs bg-[#3B5249] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship-and-deliver`);toast.success("Shipped & Delivered! Commission credited");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`auto-deliver-${o.id}`}><Check className="w-3 h-3 mr-1"/>Ship + Auto Deliver</Button></>}
                     {o.status==="shipped"&&<Button size="sm" className="rounded-full text-xs bg-[#3B5249] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/deliver`);toast.success("Delivered! Commission credited");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`deliver-order-${o.id}`}><Check className="w-3 h-3 mr-1"/>Mark Delivered</Button>}
                   </div>
                 </div>
@@ -386,13 +387,23 @@ export default function AdminCRMPanel() {
 
           {/* COMMISSION SUMMARY TAB */}
           <TabsContent value="commissions"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Commission Summary</h3>
-            <div className="grid grid-cols-2 gap-4 mb-6">
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">This Week</p><p className="font-heading text-2xl font-bold text-[#D4A373]">Rs.{commSummary.total_weekly}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">This Month</p><p className="font-heading text-2xl font-bold text-[#3B5249]">Rs.{commSummary.total_monthly}</p></div>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Commission Summary</h3>
+              <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{const tc=prompt("Telecaller %:",COMMISSION_RATES.telecaller);const ag=prompt("Agent %:",COMMISSION_RATES.agent);const mg=prompt("Manager %:",COMMISSION_RATES.district_manager);if(tc&&ag&&mg){try{await axios.put(`${API}/config/commission-rates`,{rates:{telecaller:Number(tc),agent:Number(ag),district_manager:Number(mg),sales_manager:Number(mg)}});toast.success("Rates updated!");fetchData();}catch{toast.error("Failed");}}}} data-testid="edit-commission-rates">Edit Rates</Button>
             </div>
-            <h4 className="font-heading text-sm font-medium mb-3">Per Agent / Telecaller Breakdown</h4>
-            {commSummary.agents?.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No commission data yet. Commissions are credited when orders are delivered.</p>:
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Today</p><p className="font-heading text-xl font-bold text-[#B75D69]">Rs.{commSummary.total_today||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">This Week</p><p className="font-heading text-xl font-bold text-[#D4A373]">Rs.{commSummary.total_weekly}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">This Month</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{commSummary.total_monthly}</p></div>
+            </div>
+            {/* Settlement Config */}
+            <div className="bg-[#F9F8F6] rounded-xl p-3 mb-4 flex justify-between items-center"><div className="text-xs"><b>Settlement Charge:</b> {settlementCfg.type==="percentage"?`${settlementCfg.value}%`:`Rs.${settlementCfg.value}`} per order</div>
+              <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6" onClick={async()=>{const t=prompt("Type (percentage or amount):",settlementCfg.type);const v=prompt("Value:",settlementCfg.value);if(t&&v){try{await axios.put(`${API}/config/settlement`,{type:t,value:Number(v)});toast.success("Updated!");fetchData();}catch{toast.error("Failed");}}}} data-testid="edit-settlement">Edit</Button>
+            </div>
+            {/* Daily Breakdown */}
+            {commSummary.daily_breakdown?.length>0&&<div className="mb-4"><p className="text-xs font-medium text-[#59615D] mb-2">Per Day</p><div className="flex flex-wrap gap-2">{commSummary.daily_breakdown?.slice(0,7).map(d=>(<div key={d.date} className="bg-[#F9F8F6] rounded-lg px-3 py-1.5 text-center"><p className="text-[9px] text-[#59615D]">{d.date?.slice(5)}</p><p className="font-heading text-sm font-semibold">Rs.{d.amount}</p></div>))}</div></div>}
+            <h4 className="font-heading text-sm font-medium mb-3">Per Agent / Telecaller</h4>
+            {commSummary.agents?.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No commission data. Commissions credited on order delivery.</p>:
             <div className="space-y-3">{commSummary.agents?.map(a=>(
               <div key={a.user_id} className="border border-[#E5E3DB] rounded-xl overflow-hidden">
                 <div className="p-4 cursor-pointer hover:bg-[#F9F8F6] transition-all" onClick={()=>setCommExpanded(commExpanded===a.user_id?null:a.user_id)} data-testid={`comm-agent-${a.user_id}`}>
@@ -403,17 +414,12 @@ export default function AdminCRMPanel() {
                       <div className="flex gap-2 text-[10px] text-[#59615D]"><span>Week: Rs.{a.weekly}</span><span>Month: Rs.{a.monthly}</span></div>
                     </div>
                   </div>
-                  <div className="flex gap-3 mt-2 text-xs">
-                    <span className="text-[#D4A373]">Pending: Rs.{a.pending}</span>
-                    <span className="text-[#6B8E6B]">Paid: Rs.{a.paid}</span>
-                  </div>
+                  <div className="flex gap-3 mt-2 text-xs"><span className="text-[#D4A373]">Pending: Rs.{a.pending}</span><span className="text-[#6B8E6B]">Paid: Rs.{a.paid}</span></div>
                 </div>
                 {commExpanded===a.user_id&&<div className="border-t border-[#E5E3DB] bg-[#F9F8F6] p-3 max-h-48 overflow-y-auto">
-                  <p className="text-[10px] text-[#59615D] uppercase mb-2">Order-wise Commission</p>
-                  {a.orders?.map((o,i)=>(<div key={i} className="flex justify-between text-xs py-1 border-b border-[#E5E3DB] last:border-0">
-                    <div><span className="font-mono">{o.order_id}</span> <span className="text-[#59615D]">({o.date})</span></div>
-                    <div className="flex gap-2 items-center"><span>Order: Rs.{o.order_amount}</span><span className="font-semibold text-[#3B5249]">Comm: Rs.{o.amount}</span><Badge className={`text-[8px] ${o.status==="paid"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{o.status}</Badge></div>
-                  </div>))}
+                  {a.daily?.length>0&&<div className="flex flex-wrap gap-1 mb-2">{a.daily.slice(0,7).map(d=>(<Badge key={d.date} variant="outline" className="text-[9px]">{d.date?.slice(5)}: Rs.{d.amount}</Badge>))}</div>}
+                  <p className="text-[10px] text-[#59615D] uppercase mb-1">Orders</p>
+                  {a.orders?.map((o,i)=>(<div key={i} className="flex justify-between text-xs py-1 border-b border-[#E5E3DB] last:border-0"><span className="font-mono">{o.order_id} ({o.date})</span><span>Rs.{o.order_amount} → <b>Rs.{o.amount}</b> <Badge className={`text-[8px] ${o.status==="paid"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{o.status}</Badge></span></div>))}
                 </div>}
               </div>
             ))}</div>}
@@ -436,8 +442,8 @@ export default function AdminCRMPanel() {
           {/* PAYROLL TAB - clear labels */}
           <TabsContent value="payroll"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Payroll</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowPayroll(true)} data-testid="add-payroll-btn"><Plus className="w-3 h-3 mr-1"/>Create Payroll</Button></div>
             {payroll.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No payroll records</p>:
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Period","Basic Salary","Bonus","Deductions","Commission","Net Salary","Status","Action"].map(h=><th key={h} className="text-left p-2 text-[10px] uppercase text-[#59615D] whitespace-nowrap">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-2 text-sm">{p.user_name}</td><td className="p-2"><Badge variant="outline" className="text-[9px]">{p.user_role?.replace(/_/g," ")}</Badge></td><td className="p-2 text-xs">{p.month}/{p.year}</td><td className="p-2">Rs.{p.basic_salary}</td><td className="p-2 text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-2 text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-2">Rs.{p.commission}</td><td className="p-2 font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-2"><Badge className={`text-[9px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-2">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table></div>}
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Period","Days","Basic","Bonus","Deductions","Commission","Net Salary","Status","Action"].map(h=><th key={h} className="text-left p-2 text-[10px] uppercase text-[#59615D] whitespace-nowrap">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-2 text-sm">{p.user_name}</td><td className="p-2"><Badge variant="outline" className="text-[9px]">{p.user_role?.replace(/_/g," ")}</Badge></td><td className="p-2 text-xs">{p.month}/{p.year}</td><td className="p-2 text-xs">{p.working_days||"-"}/{p.total_working_days||30}</td><td className="p-2">Rs.{p.basic_salary}</td><td className="p-2 text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-2 text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-2">Rs.{p.commission}</td><td className="p-2 font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-2"><Badge className={`text-[9px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-2">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table></div>}
           </div></TabsContent>
 
           {/* HR TAB */}
@@ -516,6 +522,7 @@ export default function AdminCRMPanel() {
         <div><Label className="text-xs font-medium">Bonus (Rs.)</Label><Input type="number" placeholder="Bonus amount" value={payrollForm.bonus} onChange={e=>setPayrollForm(f=>({...f,bonus:e.target.value}))} className="rounded-xl"/></div>
         <div><Label className="text-xs font-medium">Deductions (Rs.)</Label><Input type="number" placeholder="Deduction amount" value={payrollForm.deductions} onChange={e=>setPayrollForm(f=>({...f,deductions:e.target.value}))} className="rounded-xl"/></div>
         <div><Label className="text-xs font-medium">Commission (Rs.)</Label><Input type="number" placeholder="Commission amount" value={payrollForm.commission} onChange={e=>setPayrollForm(f=>({...f,commission:e.target.value}))} className="rounded-xl"/></div>
+        <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs font-medium">Working Days</Label><Input type="number" placeholder="e.g. 26" value={payrollForm.working_days} onChange={e=>setPayrollForm(f=>({...f,working_days:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs font-medium">Total Days in Month</Label><Input type="number" placeholder="e.g. 30" value={payrollForm.total_working_days} onChange={e=>setPayrollForm(f=>({...f,total_working_days:e.target.value}))} className="rounded-xl"/></div></div>
         <div className="bg-[#F9F8F6] rounded-xl p-3">
           <div className="grid grid-cols-2 gap-2 text-xs">
             <p>Basic: <span className="font-medium">Rs.{Number(payrollForm.basic_salary)||0}</span></p>
