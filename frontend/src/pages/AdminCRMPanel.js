@@ -224,6 +224,7 @@ export default function AdminCRMPanel() {
             <div className="flex flex-col sm:flex-row gap-3 justify-between mb-4">
               <h3 className="font-heading text-lg font-medium">All Users ({allUsers.length})</h3>
               <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter master password to HARD RESET all data (leads, orders, commissions, expenses, etc.):");if(!pw)return;if(!window.confirm("This will DELETE all operational data. Users & products will be kept. Continue?"))return;try{await axios.post(`${API}/admin/hard-reset`,{password:pw});toast.success("All data cleared!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="hard-reset-btn">Hard Reset</Button>
                 <Input placeholder="Search users..." value={search} onChange={e=>setSearch(e.target.value)} className="rounded-xl w-48" data-testid="admin-search"/>
                 <Button className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCreateUser(true)} data-testid="create-user-btn"><Plus className="w-4 h-4 mr-1"/>Create User</Button>
               </div>
@@ -244,6 +245,7 @@ export default function AdminCRMPanel() {
                         <div className="flex gap-1 flex-shrink-0">
                           <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={()=>{setSelectedUser(u);setEditForm({name:u.name,email:u.email,password:"",language:u.language||"",district:u.district||"",area:u.area||""});setShowEditUser(true);}} data-testid={`edit-user-${u.id}`}><Edit className="w-3 h-3"/></Button>
                           <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={()=>proxyLogin(u)} data-testid={`view-dashboard-${u.id}`} title="Open dashboard in new tab"><Shield className="w-3 h-3"/></Button>
+                          {u.role!=="admin"&&<Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-red-400 hover:text-red-600" onClick={async()=>{const pw=prompt(`Delete ${u.name}? Enter master password:`);if(!pw)return;try{await axios.delete(`${API}/users/${u.id}`,{data:{password:pw}});toast.success(`${u.name} deleted`);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`delete-user-${u.id}`} title="Delete user"><X className="w-3 h-3"/></Button>}
                         </div>
                       </div>
                     </div>

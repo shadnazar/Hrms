@@ -1669,6 +1669,43 @@ async def reset_finance(data: dict, current_user: dict = Depends(get_current_use
     return {"message": "Finance reset to zero"}
 
 
+@api_router.post("/admin/hard-reset")
+async def hard_reset(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    await check_delete_password(data.get("password", ""), current_user)
+    # Clear all operational data but keep users, products, regions, states, config
+    for coll in ["leads", "orders", "commissions", "expenses", "investments", "payroll",
+                 "fund_requests", "tasks", "instructions", "audit_logs", "leaves", "complaints",
+                 "finance_ledger", "cash_holders", "influencers", "content_briefs", "contacts",
+                 "inhouse_call_logs", "daily_goals"]:
+        await db[coll].delete_many({})
+    await db.finance_balance.update_one({"id": "main"}, {"$set": {"cash": 0, "bank": 0}}, upsert=True)
+    # Reset user stats
+    for coll_name in ROLE_COLLECTIONS.values():
+        await db[coll_name].update_many({}, {"$set": {"commission_earned": 0, "total_sales": 0, "total_calls": 0, "conversions": 0, "total_contacted": 0, "total_followups": 0}})
+    await log_audit("hard_reset", "system", "all", current_user['id'], current_user.get('name', ''), "Full system data reset")
+    return {"message": "All operational data cleared. Users and products preserved."}
+
+@api_router.delete("/users/{uid}")
+async def delete_user(uid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    await check_delete_password(data.get("password", ""), current_user)
+    if uid.startswith("admin"):
+        raise HTTPException(status_code=400, detail="Cannot delete admin accounts")
+    deleted = False
+    for coll_name in ROLE_COLLECTIONS.values():
+        result = await db[coll_name].delete_one({"id": uid})
+        if result.deleted_count > 0:
+            deleted = True
+            break
+    if not deleted:
+        raise HTTPException(status_code=404, detail="User not found")
+    await log_audit("delete_user", "user", uid, current_user['id'], current_user.get('name', ''), f"Deleted user {uid}")
+    return {"message": f"User {uid} deleted"}
+
+
 @api_router.post("/finance/transaction")
 async def create_manual_transaction(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin','finance_manager']: raise HTTPException(status_code=403)
