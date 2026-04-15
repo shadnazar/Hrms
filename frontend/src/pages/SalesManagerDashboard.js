@@ -19,6 +19,7 @@ export default function SalesManagerDashboard() {
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const [stats, setStats] = useState({});
   const [telecallers, setTelecallers] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [orders, setOrders] = useState([]);
   const [commissions, setCommissions] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -42,6 +43,7 @@ export default function SalesManagerDashboard() {
       ]);
       setStats(s.data.stats); setTelecallers(tc.data.telecallers); setOrders(o.data.orders);
       setCommissions(c.data.commissions); setTasks(t.data.tasks); setInstructions(i.data.instructions); setContacts(co.data.contacts);
+      try { const ag = await axios.get(`${API}/agents`); setAgents(ag.data.agents||[]); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,7 +80,12 @@ export default function SalesManagerDashboard() {
             ))}
           </TabsList>
           <TabsContent value="telecallers" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Telecallers</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddTC(true)} data-testid="add-tc-btn"><Plus className="w-4 h-4 mr-1"/>Add</Button></div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{telecallers.map(tc=>(<div key={tc.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`tc-${tc.id}`}><p className="font-heading font-medium">{tc.name}</p><p className="text-xs text-[#59615D]">{tc.email}</p><div className="flex flex-wrap gap-1 mt-1">{tc.language&&<Badge variant="outline" className="text-[10px] bg-[#F9F8F6]">{tc.language}</Badge>}</div><div className="grid grid-cols-3 gap-2 mt-2 text-center">{[{l:"Calls",v:tc.total_calls||0},{l:"Conv.",v:tc.conversions||0},{l:"Comm.",v:`Rs.${tc.commission_earned||0}`}].map((s,i)=>(<div key={i} className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[10px] text-[#59615D]">{s.l}</p><p className="font-semibold text-xs">{s.v}</p></div>))}</div></div>))}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{telecallers.map(tc=>(<div key={tc.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`tc-${tc.id}`}><div className="flex justify-between items-start"><div><p className="font-heading font-medium">{tc.name}</p><p className="text-xs text-[#59615D]">{tc.email}</p>{tc.phone&&<p className="text-xs text-[#59615D]">{tc.phone}</p>}</div>{tc.phone&&<a href={`tel:${tc.phone}`} data-testid={`call-tc-${tc.id}`}><Button size="sm" variant="outline" className="rounded-full h-8 w-8 p-0 border-[#6B8E6B] text-[#6B8E6B] hover:bg-[#6B8E6B] hover:text-white"><PhoneCall className="w-3.5 h-3.5"/></Button></a>}</div><div className="flex flex-wrap gap-1 mt-1">{tc.language&&<Badge variant="outline" className="text-[10px] bg-[#F9F8F6]">{tc.language}</Badge>}</div><div className="grid grid-cols-3 gap-2 mt-2 text-center">{[{l:"Calls",v:tc.total_calls||0},{l:"Conv.",v:tc.conversions||0},{l:"Comm.",v:`Rs.${tc.commission_earned||0}`}].map((s,i)=>(<div key={i} className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[10px] text-[#59615D]">{s.l}</p><p className="font-semibold text-xs">{s.v}</p></div>))}</div></div>))}</div>
+            {/* Agents Section */}
+            {agents.length > 0 && <>
+              <h3 className="font-heading text-lg font-medium mt-6 mb-3">Agents ({agents.length})</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{agents.map(ag=>(<div key={ag.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`agent-card-${ag.id}`}><div className="flex justify-between items-start"><div><p className="font-heading font-medium">{ag.name}</p><p className="text-xs text-[#59615D]">{ag.email}</p>{ag.phone&&<p className="text-xs text-[#59615D]">{ag.phone}</p>}{ag.district&&<p className="text-[10px] text-[#A66E4E]">{ag.area?`${ag.area}, `  :""}{ag.district}</p>}</div>{ag.phone&&<a href={`tel:${ag.phone}`} data-testid={`call-agent-${ag.id}`}><Button size="sm" variant="outline" className="rounded-full h-8 w-8 p-0 border-[#6B8E6B] text-[#6B8E6B] hover:bg-[#6B8E6B] hover:text-white"><PhoneCall className="w-3.5 h-3.5"/></Button></a>}</div><div className="grid grid-cols-2 gap-2 mt-2 text-center">{[{l:"Sales",v:`Rs.${ag.total_sales||0}`},{l:"Comm.",v:`Rs.${ag.commission_earned||0}`}].map((s,i)=>(<div key={i} className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[10px] text-[#59615D]">{s.l}</p><p className="font-semibold text-xs">{s.v}</p></div>))}</div></div>))}</div>
+            </>}
           </div></TabsContent>
           <TabsContent value="tasks" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Task Sheets</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddTask(true)} data-testid="add-task-btn"><Plus className="w-4 h-4 mr-1"/>Create</Button></div>
             <div className="space-y-3">{tasks.map(t=>(<div key={t.id} className="border border-[#E5E3DB] rounded-xl p-4"><div className="flex justify-between"><p className="font-medium">{t.title}</p><div className="flex gap-1"><Badge variant="outline" className="text-[10px]">{t.priority}</Badge><Badge className={`text-[10px] ${t.status==="completed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{t.status}</Badge></div></div><p className="text-xs text-[#59615D] mt-1">{t.description}</p><p className="text-xs text-[#A66E4E] mt-1">To: {t.assigned_to_name} | Due: {t.due_date}</p></div>))}</div>

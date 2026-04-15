@@ -135,14 +135,14 @@ SEED_USERS = {
     "sales_managers": [{"id": "sm-001", "email": "salesmanager@celestaglow.com", "name": "Hubby Brahman", "password": "sm123", "commission_earned": 0}],
     "managers": [{"id": "mgr-001", "email": "manager1@celestaglow.com", "name": "Karim PK", "password": "mgr123", "region_id": "reg-001", "commission_earned": 0}],
     "telecallers": [
-        {"id": "tc-001", "email": "telecaller1@celestaglow.com", "name": "Priya Nair", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
-        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
-        {"id": "tc-003", "email": "telecaller3@celestaglow.com", "name": "Sneha Thomas", "password": "tc123", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0}
+        {"id": "tc-001", "email": "telecaller1@celestaglow.com", "name": "Priya Nair", "password": "tc123", "phone": "9847012345", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
+        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "phone": "9847023456", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
+        {"id": "tc-003", "email": "telecaller3@celestaglow.com", "name": "Sneha Thomas", "password": "tc123", "phone": "9847034567", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0}
     ],
     "agents": [
-        {"id": "agent-001", "email": "agent1@celestaglow.com", "name": "Suresh Pillai", "password": "agent123", "district": "Ernakulam", "area": "Kakkanad", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
-        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
-        {"id": "agent-003", "email": "agent3@celestaglow.com", "name": "Rahul Vijay", "password": "agent123", "district": "Ernakulam", "area": "Edappally", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0}
+        {"id": "agent-001", "email": "agent1@celestaglow.com", "name": "Suresh Pillai", "password": "agent123", "phone": "9961012345", "district": "Ernakulam", "area": "Kakkanad", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
+        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "phone": "9961023456", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
+        {"id": "agent-003", "email": "agent3@celestaglow.com", "name": "Rahul Vijay", "password": "agent123", "phone": "9961034567", "district": "Ernakulam", "area": "Edappally", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0}
     ],
     "finance_managers": [{"id": "fin-001", "email": "finance@celestaglow.com", "name": "Lakshmi Devi", "password": "fin123"}],
     "hr_managers": [{"id": "hr-001", "email": "hrmanager@celestaglow.com", "name": "Meera Nair", "password": "hr123"}],
@@ -179,6 +179,10 @@ async def seed_database():
                     ex = await db[coll_name].find_one({"email": u["email"]})
                     if ex and not verify_password(pw, ex.get("password_hash", "")):
                         await db[coll_name].update_one({"email": u["email"]}, {"$set": {"password_hash": hash_password(pw)}})
+                # Update phone if present in seed but missing in DB
+                if u.get("phone"):
+                    await db[coll_name].update_one({"email": u["email"], "phone": {"$in": [None, ""]}}, {"$set": {"phone": u["phone"]}}, upsert=False)
+                    await db[coll_name].update_one({"email": u["email"], "phone": {"$exists": False}}, {"$set": {"phone": u["phone"]}}, upsert=False)
     for idx in [("leads","assigned_to"),("leads","status"),("leads","phone_number"),("orders","created_by"),("orders","status"),("commissions","user_id"),("fund_requests","requested_by"),("expenses","status"),("payroll","user_id"),("tasks","assigned_to"),("audit_logs","timestamp"),("influencers","assigned_to"),("content_briefs","assigned_to"),("leaves","user_id"),("complaints","user_id")]:
         await db[idx[0]].create_index(idx[1])
     logger.info("Database seeded")

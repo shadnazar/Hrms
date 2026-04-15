@@ -180,7 +180,7 @@ export default function TelecallerDashboard() {
                 </div>
                 {lead.remarks && <p className="text-xs text-[#59615D] mb-3 line-clamp-2">{lead.remarks}</p>}
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="rounded-full text-xs border-[#E5E3DB]" onClick={() => { setSelectedLead(lead); setCallForm({ status: lead.status, customer_remarks: "", next_follow_up_date: "", next_follow_up_time: "" }); setShowCallLog(true); }} data-testid={`log-call-${lead.id}`}><PhoneCall className="w-3 h-3 mr-1" />Log Call</Button>
+                  <a href={`tel:${lead.phone_number}`} className="inline-flex"><Button size="sm" variant="outline" className="rounded-full text-xs border-[#E5E3DB]" onClick={() => { setSelectedLead(lead); setCallForm({ status: lead.status, customer_remarks: "", next_follow_up_date: "", next_follow_up_time: "" }); setShowCallLog(true); }} data-testid={`log-call-${lead.id}`}><PhoneCall className="w-3 h-3 mr-1" />Log Call</Button></a>
                   {(lead.status === "interested" || lead.status === "converted") && (
                     <Button size="sm" className="rounded-full text-xs bg-[#3B5249] hover:bg-[#4F6B60] text-white" onClick={() => { setSelectedLead(lead); setOrderForm({ customer_name: lead.name, customer_phone: lead.phone_number, customer_address: "", items: [], payment_type: "cod" }); setShowOrder(true); }} data-testid={`create-order-${lead.id}`}><IndianRupee className="w-3 h-3 mr-1" />Order</Button>
                   )}

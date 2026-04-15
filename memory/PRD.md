@@ -40,6 +40,7 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 - **[2026-04-15] HR Dashboard crash fixed** — SelectItem empty value bug resolved, field name mismatches fixed (type/start_date/end_date/subject)
 - **[2026-04-15] Monthly Financial Charts** — Recharts bar charts (Credits/Debits/Expenses) on Finance Manager and Admin dashboards
 - **[2026-04-15] Repeat Customer Indicators** — REPEAT CUSTOMER badge on telecaller leads with past orders, upcoming repeat/relationship date labels, REPEAT x{count} on agent orders
+- **[2026-04-15] Click-to-Call Dialer** — Telecaller "Log Call" button triggers phone dialer via `tel:` link (iOS/Android compatible). Sales Manager dashboard shows Telecallers + Agents with call buttons. Sample phone numbers added to seed agents/telecallers.
 
 ## Credentials
 - Admin: admin@celestaglow.com / admin123
