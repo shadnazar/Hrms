@@ -1,4 +1,4 @@
-# Celesta Glow CRM - PRD (Final)
+# Celesta Glow CRM - PRD
 
 ## Architecture
 React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI + SMTP
@@ -16,6 +16,7 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 - All transactions auto-logged. Delete with password + 2 wrong attempts → email alert
 - Fund request → auto-expense on approval. Cash/Bank source selectable.
 - Finance Manager: full access (expenses, transactions, fund approval, payroll process, cash holders). NO delete.
+- Monthly Financial Overview chart (Recharts) on Finance Manager + Admin panels showing Credits/Debits/Expenses per month.
 
 ## State → District → Locality → Agent Flow
 - Admin creates state → AI generates districts → Assign DM per district
@@ -36,6 +37,9 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 - Instructions system for admin broadcasts
 - Kerala with 14 districts, DM assigned to Ernakulam
 - Sample data: 2 orders tested (commission + finance verified correct)
+- **[2026-04-15] HR Dashboard crash fixed** — SelectItem empty value bug resolved, field name mismatches fixed (type/start_date/end_date/subject)
+- **[2026-04-15] Monthly Financial Charts** — Recharts bar charts (Credits/Debits/Expenses) on Finance Manager and Admin dashboards
+- **[2026-04-15] Repeat Customer Indicators** — REPEAT CUSTOMER badge on telecaller leads with past orders, upcoming repeat/relationship date labels, REPEAT x{count} on agent orders
 
 ## Credentials
 - Admin: admin@celestaglow.com / admin123
@@ -47,3 +51,7 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 - HR: hrmanager@celestaglow.com / hr123
 - Videographer: videographer@celestaglow.com / vid123
 - Editor: editor@celestaglow.com / ed123
+
+## Backlog
+- P2: WhatsApp OpenClaw Integration (Future Phase)
+- P3: Backend refactoring (server.py ~1860 lines → sub-modules)
