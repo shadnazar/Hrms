@@ -284,20 +284,17 @@ export default function AdminCRMPanel() {
                 <p className="font-heading font-semibold text-lg">{s.name}</p>
                 <div className="mt-3 space-y-2">
                   {s.districts?.map((d,i)=>{
+                    const assigned = s.district_managers?.[d];
                     const districtAgents = allUsers.filter(u=>u.role==='agent'&&u.district===d);
-                    const districtManagers = allUsers.filter(u=>u.role==='district_manager'&&(u.district===d||regions.find(r=>r.district===d&&r.id===u.region_id)));
                     return (<div key={i} className="bg-[#F9F8F6] rounded-lg p-3">
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-center flex-wrap gap-2">
                         <p className="font-medium text-sm">{d}</p>
-                        <div className="flex gap-2 text-[10px] text-[#59615D]">
-                          <span>{districtManagers.length} manager{districtManagers.length!==1?'s':''}</span>
-                          <span>{districtAgents.length} agent{districtAgents.length!==1?'s':''}</span>
+                        <div className="flex gap-2 items-center">
+                          {assigned?<Badge className="bg-[#3B5249] text-white text-[9px]">{assigned.manager_name} (DM)</Badge>:
+                          <Select onValueChange={async(mid)=>{const m=allUsers.find(u=>u.id===mid);try{await axios.put(`${API}/states/${s.id}/assign-manager`,{district:d,manager_id:mid,manager_name:m?.name||""});toast.success(`${m?.name} assigned`);fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-6 w-32 text-[9px] rounded-full"><SelectValue placeholder="Assign DM"/></SelectTrigger><SelectContent>{allUsers.filter(u=>u.role==="district_manager").map(m=><SelectItem key={m.id} value={m.id} className="text-xs">{m.name}</SelectItem>)}</SelectContent></Select>}
+                          <span className="text-[10px] text-[#59615D]">{districtAgents.length} agents</span>
                         </div>
                       </div>
-                      {(districtManagers.length>0||districtAgents.length>0)&&<div className="flex flex-wrap gap-1 mt-1.5">
-                        {districtManagers.map(m=><Badge key={m.id} className="bg-[#3B5249] text-white text-[9px]">{m.name} (Mgr)</Badge>)}
-                        {districtAgents.map(a=><Badge key={a.id} variant="outline" className="text-[9px]">{a.name}</Badge>)}
-                      </div>}
                     </div>);
                   })}
                   {(!s.districts||s.districts.length===0)&&<p className="text-xs text-[#59615D]">No districts</p>}

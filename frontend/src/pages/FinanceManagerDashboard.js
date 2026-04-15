@@ -62,8 +62,6 @@ export default function FinanceManagerDashboard() {
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
-  const budgetByCategory = expenses.reduce((acc, e) => { acc[e.category] = (acc[e.category]||0) + e.amount; return acc; }, {});
-
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="finance-manager-dashboard">
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
@@ -86,7 +84,7 @@ export default function FinanceManagerDashboard() {
         </div>
         <Tabs defaultValue="expenses" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
-            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"investments",l:"Investments"},{v:"budget",l:"Budget"}].map(t=>(
+            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -115,13 +113,24 @@ export default function FinanceManagerDashboard() {
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Month","Basic","Bonus","Deductions","Commission","Net","Status","Action"].map(h=><th key={h} className="text-left p-3 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-3 text-sm">{p.user_name}</td><td className="p-3"><Badge variant="outline" className="text-[10px]">{p.user_role}</Badge></td><td className="p-3 text-sm">{p.month}/{p.year}</td><td className="p-3 text-sm">Rs.{p.basic_salary}</td><td className="p-3 text-sm text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-3 text-sm text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-3 text-sm">Rs.{p.commission}</td><td className="p-3 text-sm font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-3"><Badge className={`text-[10px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-3">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table>}
           </div></TabsContent>
+          {/* TRANSACTIONS */}
+          <TabsContent value="transactions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Transaction History ({finLedger.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowFinTxn(true)}><Plus className="w-3 h-3 mr-1"/>Add Entry</Button></div>
+            {finLedger.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No transactions</p>:
+            <div className="space-y-2 max-h-[500px] overflow-y-auto">{finLedger.map(t=>(
+              <div key={t.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
+                <div>
+                  <div className="flex items-center gap-2"><Badge className={`text-[9px] ${t.type==="credit"?"bg-green-100 text-green-800":t.type==="debit"?"bg-red-100 text-red-800":"bg-blue-100 text-blue-800"}`}>{t.type?.toUpperCase()}</Badge><Badge variant="outline" className="text-[9px] capitalize">{t.method}</Badge><Badge variant="outline" className="text-[9px] capitalize">{t.category?.replace(/_/g," ")}</Badge></div>
+                  <p className="text-xs text-[#59615D] mt-1">{t.description}</p>
+                  <p className="text-[10px] text-[#59615D]">{t.created_at?.slice(0,16).replace("T"," ")}</p>
+                </div>
+                <p className={`font-heading font-semibold ${t.type==="credit"?"text-[#6B8E6B]":"text-[#B75D69]"}`}>{t.type==="credit"?"+":"-"}Rs.{t.amount}</p>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
           <TabsContent value="investments" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Investments</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddInvestment(true)} data-testid="add-investment-btn"><Wallet className="w-4 h-4 mr-1"/>Add</Button></div>
             <div className="mb-4 bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Total Investment Received</p><p className="font-heading text-3xl font-bold text-[#3B5249]">Rs.{investments.reduce((s,i)=>s+i.amount,0)}</p></div>
             <div className="space-y-3">{investments.map(i=>(<div key={i.id} className="border border-[#E5E3DB] rounded-xl p-4 flex justify-between"><div><p className="font-medium">{i.title}</p><p className="text-xs text-[#59615D]">{i.source} | {i.date}</p>{i.notes&&<p className="text-xs text-[#59615D] mt-1">{i.notes}</p>}</div><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{i.amount}</p></div>))}</div>
-          </div></TabsContent>
-          <TabsContent value="budget" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><h3 className="font-heading text-lg font-medium mb-4">Budget by Category</h3>
-            {Object.keys(budgetByCategory).length===0?<p className="text-center py-8 text-[#59615D]">No expense data</p>:
-            <div className="space-y-3">{Object.entries(budgetByCategory).sort((a,b)=>b[1]-a[1]).map(([cat,amt])=>(<div key={cat} className="flex items-center justify-between border border-[#E5E3DB] rounded-xl p-4"><div className="flex items-center gap-3"><BarChart3 className="w-5 h-5 text-[#A66E4E]"/><div><p className="font-medium capitalize">{cat}</p><p className="text-xs text-[#59615D]">{expenses.filter(e=>e.category===cat).length} expenses</p></div></div><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{amt}</p></div>))}</div>}
           </div></TabsContent>
         </Tabs>
       </div>

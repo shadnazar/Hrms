@@ -517,6 +517,18 @@ async def delete_product(pid: str, current_user: dict = Depends(get_current_user
 async def get_regions(current_user: dict = Depends(get_current_user)):
     return {"regions": await db.regions.find({}, {"_id": 0}).to_list(100)}
 
+@api_router.get("/dm/my-districts")
+async def get_my_districts(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['district_manager','admin']: raise HTTPException(status_code=403)
+    mgr = await db.managers.find_one({"id": current_user['id']}, {"_id": 0})
+    assigned = mgr.get("assigned_districts", []) if mgr else []
+    # Get regions for these districts
+    regions = []
+    for d in assigned:
+        district_regions = await db.regions.find({"district": d}, {"_id": 0}).to_list(50)
+        regions.extend(district_regions)
+    return {"districts": assigned, "regions": regions}
+
 @api_router.post("/regions")
 async def create_region(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['district_manager','admin']: raise HTTPException(status_code=403)
@@ -1756,6 +1768,48 @@ async def generate_districts_for_state(state_name: str, current_user: dict = Dep
         return {"districts": json.loads(text.strip())}
     except Exception as e:
         return {"districts": [], "error": str(e)}
+
+@api_router.get("/ai/generate-localities/{district_name}")
+async def generate_localities_for_district(district_name: str, state_name: str = "Kerala", current_user: dict = Depends(get_current_user)):
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"loc-{uuid.uuid4().hex[:8]}",
+            system_message="You are a geography expert for India. Return ONLY a JSON array of locality/area name strings for the given district. Include major towns, taluks, panchayats. Return 15-25 localities. No explanations."
+        ).with_model("gemini","gemini-2.5-flash")
+        resp = await chat.send_message(UserMessage(text=f"List major localities, taluks and areas in {district_name} district, {state_name} state, India. Return as JSON array of strings."))
+        text = resp.strip()
+        for prefix in ["```json","```"]:
+            if text.startswith(prefix): text = text[len(prefix):]
+        if text.endswith("```"): text = text[:-3]
+        return {"localities": json.loads(text.strip())}
+    except Exception as e:
+        return {"localities": [], "error": str(e)}
+
+@api_router.put("/states/{sid}/assign-manager")
+async def assign_manager_to_district(sid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    district = data.get("district","")
+    manager_id = data.get("manager_id","")
+    manager_name = data.get("manager_name","")
+    state = await db.states.find_one({"id": sid}, {"_id": 0})
+    if not state: raise HTTPException(status_code=404)
+    assignments = state.get("district_managers", {})
+    assignments[district] = {"manager_id": manager_id, "manager_name": manager_name}
+    await db.states.update_one({"id": sid}, {"$set": {"district_managers": assignments}})
+    # Also update the manager's assigned_districts
+    mgr = await db.managers.find_one({"id": manager_id}, {"_id": 0})
+    current_districts = mgr.get("assigned_districts", []) if mgr else []
+    if district not in current_districts:
+        current_districts.append(district)
+        await db.managers.update_one({"id": manager_id}, {"$set": {"assigned_districts": current_districts}})
+    return {"message": f"{manager_name} assigned to {district}"}
+
+@api_router.post("/states/{sid}/clear")
+async def clear_state_data(sid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    await db.states.delete_one({"id": sid})
+    return {"message": "State deleted"}
+
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])

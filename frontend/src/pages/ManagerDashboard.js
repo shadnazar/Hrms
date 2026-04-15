@@ -26,6 +26,7 @@ export default function ManagerDashboard() {
   const [fundRequests, setFundRequests] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [myDistricts, setMyDistricts] = useState([]);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [showAddRegion, setShowAddRegion] = useState(false);
   const [showAddAgent, setShowAddAgent] = useState(false);
@@ -50,6 +51,7 @@ export default function ManagerDashboard() {
       setStats(s.data.stats); setOrders(o.data.orders); setProducts(p.data.products);
       setRegions(r.data.regions); setCommissions(c.data.commissions); setAgents(a.data.agents);
       setFundRequests(fr.data.fund_requests); setTasks(t.data.tasks);
+      try { const dm = await axios.get(`${API}/dm/my-districts`); setMyDistricts(dm.data.districts); setRegions(dm.data.regions); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,12 +153,39 @@ export default function ManagerDashboard() {
               <Button size="sm" variant="outline" className="rounded-full text-[10px] mt-2 h-6" onClick={async()=>{const details=prompt(`Log call with ${a.name}:`);if(!details)return;try{await axios.post(`${API}/agents/${a.id}/call-log`,{details});toast.success("Call logged!");fetchData();}catch{toast.error("Failed");}}} data-testid={`log-agent-call-${a.id}`}>Log Call</Button>
             </div>))}</div>
           </div></TabsContent>
-          <TabsContent value="regions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Regions</h3><div className="flex gap-2"><Button size="sm" className="rounded-full bg-[#A66E4E] text-white" onClick={()=>setShowGenLocalities(true)} data-testid="gen-localities-btn"><Sparkles className="w-4 h-4 mr-1"/>AI Localities</Button><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddRegion(true)} data-testid="add-region-btn"><Plus className="w-4 h-4 mr-1"/>Add Region</Button></div></div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{regions.map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`region-${r.id}`}><div className="flex items-center gap-2 mb-2"><MapPin className="w-4 h-4 text-[#A66E4E]"/><p className="font-heading font-medium">{r.name}</p></div><p className="text-sm text-[#59615D]">{r.district}, {r.state} - {r.pincode}</p><div className="flex flex-wrap gap-1 mt-2">{r.areas?.map((a,i)=><Badge key={i} variant="outline" className="text-[10px]">{a}</Badge>)}</div>{r.localities?.length>0&&<div className="mt-2"><p className="text-xs font-medium text-[#59615D]">Localities ({r.localities.length}):</p><div className="flex flex-wrap gap-1 mt-1">{r.localities.map((l,i)=>(
-              editLocality.regionId===r.id && editLocality.index===i
-              ? <div key={i} className="flex gap-1 items-center"><Input value={editLocality.value} onChange={e=>setEditLocality(p=>({...p,value:e.target.value}))} className="h-6 text-xs rounded-lg w-28 px-2"/><Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={saveLocalityEdit}><Check className="w-3 h-3 text-[#6B8E6B]"/></Button><Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={()=>setEditLocality({regionId:"",index:-1,value:""})}><X className="w-3 h-3 text-red-400"/></Button></div>
-              : <Badge key={i} className="bg-[#F9F8F6] text-[#2C3531] text-[10px] cursor-pointer hover:bg-[#E5E3DB]" onClick={()=>setEditLocality({regionId:r.id,index:i,value:l})}>{l} <X className="w-2.5 h-2.5 ml-1 opacity-50 hover:opacity-100" onClick={(e)=>{e.stopPropagation();removeLocality(r.id,i);}}/></Badge>
-            ))}</div></div>}</div>))}</div>
+          <TabsContent value="regions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">My Districts & Localities</h3>
+            {myDistricts.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No districts assigned. Contact admin to assign districts.</p>:
+            <div className="space-y-4">{myDistricts.map(district=>{
+              const districtRegions = regions.filter(r=>r.district===district);
+              return (<div key={district} className="border border-[#E5E3DB] rounded-xl p-4">
+                <div className="flex justify-between items-center mb-3">
+                  <h4 className="font-heading text-lg font-semibold">{district}</h4>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="rounded-full bg-[#A66E4E] text-white text-xs" onClick={async()=>{setGenLoading(true);try{const{data}=await axios.get(`${API}/ai/generate-localities/${encodeURIComponent(district)}?state_name=Kerala`);if(data.localities?.length>0){
+                      const existingReg = districtRegions[0];
+                      if(existingReg){await axios.put(`${API}/regions/${existingReg.id}`,{localities:data.localities.map(l=>({name:l,type:"area",agents:[]}))});toast.success(`${data.localities.length} localities generated`);}
+                      else{await axios.post(`${API}/regions`,{name:district,district,state:"Kerala",pincode:"",areas:[],localities:data.localities.map(l=>({name:l,type:"area",agents:[]}))});toast.success(`Region created with ${data.localities.length} localities`);}
+                      fetchData();}else toast.error("No localities found");}catch{toast.error("Failed");}setGenLoading(false);}} data-testid={`gen-loc-${district}`}>{genLoading?<Loader2 className="w-3 h-3 animate-spin mr-1"/>:<Sparkles className="w-3 h-3 mr-1"/>}AI Generate</Button>
+                    <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{const name=prompt("Locality name:");const pin=prompt("PIN code (optional):");if(!name)return;const existingReg=districtRegions[0];if(existingReg){await axios.post(`${API}/regions/${existingReg.id}/localities`,{name,type:"area",pincode:pin||""});toast.success("Added");fetchData();}else{await axios.post(`${API}/regions`,{name:district,district,state:"Kerala",pincode:pin||"",areas:[],localities:[{name,type:"area",agents:[]}]});toast.success("Created");fetchData();}}}><Plus className="w-3 h-3 mr-1"/>Add Locality</Button>
+                  </div>
+                </div>
+                {districtRegions.map(r=>(<div key={r.id}>
+                  {r.localities?.length>0?<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{r.localities.map((loc,idx)=>{
+                    const locName = typeof loc==="string"?loc:loc.name;
+                    const locAgents = typeof loc!=="string"?loc.agents||[]:[];
+                    return (<div key={idx} className="bg-[#F9F8F6] rounded-lg p-3">
+                      <div className="flex justify-between items-start">
+                        <p className="font-medium text-sm">{locName}</p>
+                        <Select onValueChange={async(agentId)=>{try{await axios.put(`${API}/regions/${r.id}/localities/${idx}/assign-agent`,{agent_id:agentId});toast.success("Agent assigned!");fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-6 w-28 text-[9px] rounded-lg"><SelectValue placeholder="+ Agent"/></SelectTrigger><SelectContent>{agents.map(a=><SelectItem key={a.id} value={a.id} className="text-xs">{a.name}</SelectItem>)}</SelectContent></Select>
+                      </div>
+                      {locAgents.length>0&&<div className="flex flex-wrap gap-1 mt-1">{locAgents.map(aid=>{const ag=agents.find(a=>a.id===aid);return <Badge key={aid} className="bg-[#3B5249] text-white text-[9px]">{ag?.name||aid} <X className="w-2.5 h-2.5 ml-1 cursor-pointer" onClick={async()=>{try{await axios.put(`${API}/regions/${r.id}/localities/${idx}/remove-agent`,{agent_id:aid});toast.success("Removed");fetchData();}catch{toast.error("Failed");}}}/></Badge>;})}</div>}
+                    </div>);
+                  })}</div>:<p className="text-xs text-[#59615D] py-2">No localities. Use "AI Generate" or "Add Locality".</p>}
+                </div>))}
+                {districtRegions.length===0&&<p className="text-xs text-[#59615D] py-2">No regions yet. Use AI Generate to create localities for this district.</p>}
+              </div>);
+            })}</div>}
           </div></TabsContent>
           <TabsContent value="products" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between items-center mb-4"><h3 className="font-heading text-lg font-medium">Product Catalog</h3><p className="text-xs text-[#59615D]">Managed from Admin Panel</p></div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{products.map(p=>(<div key={p.id} className="border border-[#E5E3DB] rounded-xl p-4"><div className="flex justify-between"><div><p className="font-medium">{p.name}</p><Badge variant="outline" className="text-[10px] mt-1">{p.category}</Badge></div><p className="font-heading font-semibold text-[#3B5249]">Rs.{p.price}</p></div><p className="text-xs text-[#59615D] mt-2">{p.description}</p><p className="text-xs mt-1">Stock: <span className={p.stock<20?"text-red-600":"text-[#6B8E6B]"}>{p.stock}</span></p></div>))}</div>
