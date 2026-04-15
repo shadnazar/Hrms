@@ -25,6 +25,8 @@ export default function FinanceManagerDashboard() {
   const [finLedger, setFinLedger] = useState([]);
   const [fundRequests, setFundRequests] = useState([]);
   const [cashHolders, setCashHolders] = useState([]);
+  const [commSummary, setCommSummary] = useState({agents:[],total_weekly:0,total_monthly:0,total_today:0});
+  const [allUsers, setAllUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddInvestment, setShowAddInvestment] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -45,8 +47,8 @@ export default function FinanceManagerDashboard() {
       setStats(s.data.stats); setExpenses(e.data.expenses); setPayroll(p.data.payroll); setInvestments(i.data.investments);
       try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
         setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions);
-        try { const [fr, ch] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`)]);
-          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); } catch {}
+        try { const [fr, ch, cs, au] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[],total_weekly:0,total_monthly:0,total_today:0}})), axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}}))]);
+          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); setCommSummary(cs.data); setAllUsers(au.data.users||[]); } catch {}
       } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -84,7 +86,7 @@ export default function FinanceManagerDashboard() {
         </div>
         <Tabs defaultValue="expenses" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
-            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
+            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -102,9 +104,12 @@ export default function FinanceManagerDashboard() {
 
           {/* CASH HOLDERS */}
           <TabsContent value="cashholders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Cash Held by Employees</h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Cash Held by Employees</h3>
+              <Select onValueChange={async(uid)=>{const u=allUsers.find(x=>x.id===uid);if(!u)return;const amt=prompt(`Assign cash to ${u.name} (Rs.):`);if(!amt)return;try{await axios.post(`${API}/finance/assign-cash`,{user_id:uid,user_name:u.name,amount:Number(amt)});toast.success(`Rs.${amt} assigned`);fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-8 w-40 text-xs rounded-full"><SelectValue placeholder="Assign cash to..."/></SelectTrigger><SelectContent>{allUsers.filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id} className="text-xs">{u.name} ({u.role?.replace(/_/g," ")})</SelectItem>)}</SelectContent></Select>
+            </div>
             {cashHolders.filter(h=>h.amount>0).length===0?<p className="text-center py-6 text-[#59615D] text-sm">No cash held by employees</p>:
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{cashHolders.filter(h=>h.amount>0).map(h=>(<div key={h.user_id} className="border border-[#E5E3DB] rounded-xl p-4"><p className="font-heading font-medium">{h.user_name}</p><p className="font-heading text-xl font-bold text-[#A66E4E] mt-1">Rs.{h.amount}</p><p className="text-[10px] text-[#59615D]">Updated: {h.updated_at?.slice(0,10)}</p></div>))}</div>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{cashHolders.filter(h=>h.amount>0).map(h=>(<div key={h.user_id} className="border border-[#E5E3DB] rounded-xl p-4 flex justify-between items-center"><div><p className="font-heading font-medium">{h.user_name}</p><p className="font-heading text-xl font-bold text-[#A66E4E]">Rs.{h.amount}</p><p className="text-[10px] text-[#59615D]">{h.updated_at?.slice(0,10)}</p></div><Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{const amt=prompt(`Cash returned by ${h.user_name} (Rs.):`);if(!amt)return;try{await axios.post(`${API}/finance/return-cash`,{user_id:h.user_id,user_name:h.user_name,amount:Number(amt)});toast.success("Returned");fetchData();}catch{toast.error("Failed");}}}>Return</Button></div>))}</div>}
             <div className="mt-4 bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Total Cash with Employees</p><p className="font-heading text-lg font-bold text-[#A66E4E]">Rs.{cashHolders.reduce((s,h)=>s+(h.amount>0?h.amount:0),0)}</p></div>
           </div></TabsContent>
 
@@ -113,6 +118,24 @@ export default function FinanceManagerDashboard() {
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Month","Basic","Bonus","Deductions","Commission","Net","Status","Action"].map(h=><th key={h} className="text-left p-3 text-xs uppercase text-[#59615D]">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{payroll.map(p=>(<tr key={p.id}><td className="p-3 text-sm">{p.user_name}</td><td className="p-3"><Badge variant="outline" className="text-[10px]">{p.user_role}</Badge></td><td className="p-3 text-sm">{p.month}/{p.year}</td><td className="p-3 text-sm">Rs.{p.basic_salary}</td><td className="p-3 text-sm text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-3 text-sm text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-3 text-sm">Rs.{p.commission}</td><td className="p-3 text-sm font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-3"><Badge className={`text-[10px] ${p.status==="processed"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-3">{p.status==="pending"&&<Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white" onClick={()=>processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table>}
           </div></TabsContent>
+
+          {/* COMMISSIONS */}
+          <TabsContent value="commissions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Commission Overview</h3>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Today</p><p className="font-heading text-lg font-bold text-[#B75D69]">Rs.{commSummary.total_today||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">This Week</p><p className="font-heading text-lg font-bold text-[#D4A373]">Rs.{commSummary.total_weekly||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">This Month</p><p className="font-heading text-lg font-bold text-[#3B5249]">Rs.{commSummary.total_monthly||0}</p></div>
+            </div>
+            {commSummary.agents?.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No commission data</p>:
+            <div className="space-y-2">{commSummary.agents?.map(a=>(
+              <div key={a.user_id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between items-center">
+                <div><p className="font-heading font-medium text-sm">{a.user_name}</p><Badge variant="outline" className="text-[9px] capitalize">{a.user_role?.replace(/_/g," ")}</Badge></div>
+                <div className="text-right"><p className="font-heading font-semibold text-[#3B5249]">Rs.{a.total}</p><div className="text-[10px]"><span className="text-[#D4A373]">Pending: Rs.{a.pending}</span> | <span className="text-[#6B8E6B]">Paid: Rs.{a.paid}</span></div></div>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
+
           {/* TRANSACTIONS */}
           <TabsContent value="transactions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
             <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Transaction History ({finLedger.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowFinTxn(true)}><Plus className="w-3 h-3 mr-1"/>Add Entry</Button></div>
