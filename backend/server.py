@@ -1811,6 +1811,39 @@ async def clear_state_data(sid: str, current_user: dict = Depends(get_current_us
     return {"message": "State deleted"}
 
 
+# ==================== FINANCE MONTHLY STATS ====================
+@api_router.get("/finance/monthly-stats")
+async def get_finance_monthly_stats(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']:
+        raise HTTPException(status_code=403, detail="Access denied")
+    txns = await db.finance_ledger.find({}, {"_id": 0}).to_list(5000)
+    expenses = await db.expenses.find({"status": "approved"}, {"_id": 0}).to_list(5000)
+    monthly = {}
+    for t in txns:
+        month_key = t.get('created_at', '')[:7]  # YYYY-MM
+        if not month_key or len(month_key) < 7:
+            continue
+        if month_key not in monthly:
+            monthly[month_key] = {"month": month_key, "credits": 0, "debits": 0, "expenses": 0}
+        if t.get('type') == 'credit':
+            monthly[month_key]["credits"] += t.get('amount', 0)
+        elif t.get('type') == 'debit':
+            monthly[month_key]["debits"] += t.get('amount', 0)
+    for e in expenses:
+        month_key = e.get('created_at', '')[:7]
+        if not month_key or len(month_key) < 7:
+            continue
+        if month_key not in monthly:
+            monthly[month_key] = {"month": month_key, "credits": 0, "debits": 0, "expenses": 0}
+        monthly[month_key]["expenses"] += e.get('amount', 0)
+    result = sorted(monthly.values(), key=lambda x: x['month'])
+    for r in result:
+        r["credits"] = round(r["credits"], 2)
+        r["debits"] = round(r["debits"], 2)
+        r["expenses"] = round(r["expenses"], 2)
+    return {"monthly_stats": result}
+
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])
 

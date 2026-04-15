@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3, Image, ExternalLink, Plus } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 const API = "/api";
 
@@ -37,6 +38,7 @@ export default function FinanceManagerDashboard() {
 
   const [showProof, setShowProof] = useState(false);
   const [proofPath, setProofPath] = useState("");
+  const [monthlyStats, setMonthlyStats] = useState([]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -47,8 +49,8 @@ export default function FinanceManagerDashboard() {
       setStats(s.data.stats); setExpenses(e.data.expenses); setPayroll(p.data.payroll); setInvestments(i.data.investments);
       try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
         setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions);
-        try { const [fr, ch, cs, au] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[],total_weekly:0,total_monthly:0,total_today:0}})), axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}}))]);
-          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); setCommSummary(cs.data); setAllUsers(au.data.users||[]); } catch {}
+        try { const [fr, ch, cs, au, ms] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[],total_weekly:0,total_monthly:0,total_today:0}})), axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}})), axios.get(`${API}/finance/monthly-stats`).catch(()=>({data:{monthly_stats:[]}}))]);
+          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); setCommSummary(cs.data); setAllUsers(au.data.users||[]); setMonthlyStats(ms.data.monthly_stats||[]); } catch {}
       } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -84,6 +86,24 @@ export default function FinanceManagerDashboard() {
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3" style={{color:s.c}}/><p className="font-heading text-xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase mt-1">{s.l}</p></div>
           ))}
         </div>
+        {/* Monthly Financial Chart */}
+        {monthlyStats.length > 0 && (
+          <div className="bg-white rounded-2xl border border-[#E5E3DB] p-5 mb-6" data-testid="finance-monthly-chart">
+            <h3 className="font-heading text-sm font-medium mb-3">Monthly Financial Overview</h3>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={monthlyStats}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E3DB" />
+                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip formatter={(v) => `Rs.${v}`} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Bar dataKey="credits" name="Credits" fill="#6B8E6B" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="debits" name="Debits" fill="#B75D69" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expenses" name="Expenses" fill="#D4A373" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
         <Tabs defaultValue="expenses" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
             {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(

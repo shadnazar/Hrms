@@ -49,7 +49,7 @@ export default function HRManagerDashboard() {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const approveLeave = async (id, status) => { try { await axios.put(`${API}/leaves/${id}/approve`, { status }); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
-  const resolveComplaint = async (id) => { try { await axios.put(`${API}/complaints/${id}/resolve`, {}); toast.success("Resolved"); fetchData(); } catch { toast.error("Failed"); } };
+  const resolveComplaint = async (id) => { try { await axios.put(`${API}/complaints/${id}`, { status: "resolved" }); toast.success("Resolved"); fetchData(); } catch { toast.error("Failed"); } };
   const processPayroll = async (id) => { try { await axios.put(`${API}/payroll/${id}/process`, {}); toast.success("Processed"); fetchData(); } catch { toast.error("Failed"); } };
   const handleCreatePayroll = async () => {
     if (!payrollForm.user_id) return toast.error("Select employee");
@@ -128,8 +128,8 @@ export default function HRManagerDashboard() {
               <h3 className="font-heading text-lg font-medium">Payroll ({filteredPayroll.length} records)</h3>
               <div className="flex gap-2 flex-wrap">
                 <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCreatePayroll(true)} data-testid="create-payroll-btn"><Plus className="w-3 h-3 mr-1"/>Create Payroll</Button>
-                <Select value={payrollMonth} onValueChange={setPayrollMonth}><SelectTrigger className="w-28 rounded-xl text-xs h-8"><SelectValue placeholder="Month"/></SelectTrigger><SelectContent>{["","1","2","3","4","5","6","7","8","9","10","11","12"].map(m => <SelectItem key={m} value={m}>{m ? `Month ${m}` : "All"}</SelectItem>)}</SelectContent></Select>
-                <Select value={payrollYear} onValueChange={setPayrollYear}><SelectTrigger className="w-24 rounded-xl text-xs h-8"><SelectValue placeholder="Year"/></SelectTrigger><SelectContent>{["","2025","2026","2027"].map(y => <SelectItem key={y} value={y}>{y || "All"}</SelectItem>)}</SelectContent></Select>
+                <Select value={payrollMonth || "all"} onValueChange={v=>setPayrollMonth(v==="all"?"":v)}><SelectTrigger className="w-28 rounded-xl text-xs h-8"><SelectValue placeholder="Month"/></SelectTrigger><SelectContent>{["all","1","2","3","4","5","6","7","8","9","10","11","12"].map(m => <SelectItem key={m} value={m}>{m === "all" ? "All" : `Month ${m}`}</SelectItem>)}</SelectContent></Select>
+                <Select value={payrollYear || "all"} onValueChange={v=>setPayrollYear(v==="all"?"":v)}><SelectTrigger className="w-24 rounded-xl text-xs h-8"><SelectValue placeholder="Year"/></SelectTrigger><SelectContent>{["all","2025","2026","2027"].map(y => <SelectItem key={y} value={y}>{y === "all" ? "All" : y}</SelectItem>)}</SelectContent></Select>
               </div>
             </div>
             {filteredPayroll.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No payroll records for this period</p> :
@@ -157,7 +157,7 @@ export default function HRManagerDashboard() {
             {leaves.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No leave requests</p> :
             <div className="space-y-2">{leaves.map(l => (
               <div key={l.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2">
-                <div><p className="font-medium text-sm">{l.user_name} <Badge variant="outline" className="text-[9px] capitalize">{l.leave_type}</Badge></p><p className="text-xs text-[#59615D]">{l.from_date} to {l.to_date} | {l.reason}</p></div>
+                <div><p className="font-medium text-sm">{l.user_name} <Badge variant="outline" className="text-[9px] capitalize">{l.type || l.leave_type}</Badge></p><p className="text-xs text-[#59615D]">{l.start_date || l.from_date} to {l.end_date || l.to_date} | {l.reason}</p></div>
                 <div className="flex gap-2 items-center"><Badge className={`text-[9px] ${l.status === "approved" ? "bg-green-100 text-green-800" : l.status === "rejected" ? "bg-red-100 text-red-800" : "bg-yellow-100 text-yellow-800"}`}>{l.status}</Badge>
                   {l.status === "pending" && <><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={() => approveLeave(l.id, "approved")}><Check className="w-3 h-3"/></Button><Button size="sm" variant="outline" className="rounded-full text-xs h-7" onClick={() => approveLeave(l.id, "rejected")}><X className="w-3 h-3"/></Button></>}
                 </div>
@@ -171,7 +171,7 @@ export default function HRManagerDashboard() {
             {complaints.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No complaints</p> :
             <div className="space-y-2">{complaints.map(c => (
               <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2">
-                <div><p className="font-medium text-sm">{c.title}</p><p className="text-xs text-[#59615D]">{c.description} | By: {c.user_name}</p></div>
+                <div><p className="font-medium text-sm">{c.subject || c.title}</p><p className="text-xs text-[#59615D]">{c.description} | By: {c.user_name}</p></div>
                 <div className="flex gap-2 items-center"><Badge className={`text-[9px] ${c.status === "resolved" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{c.status}</Badge>
                   {c.status !== "resolved" && <Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={() => resolveComplaint(c.id)}>Resolve</Button>}
                 </div>

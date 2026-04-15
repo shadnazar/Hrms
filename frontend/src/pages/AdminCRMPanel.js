@@ -55,6 +55,7 @@ export default function AdminCRMPanel() {
   const [settlementCfg, setSettlementCfg] = useState({type:"percentage",value:0});
   const [showRateEditor, setShowRateEditor] = useState(false);
   const [rateForm, setRateForm] = useState({telecaller:8,agent:10,district_manager:5,sales_manager:5});
+  const [monthlyStats, setMonthlyStats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -102,8 +103,8 @@ export default function AdminCRMPanel() {
       setStates(r[10].data.states);setRegions(r[11].data.regions);setAuditLogs(r[12].data.audit_logs);setProducts(r[13].data.products);
       try { const instr = await axios.get(`${API}/instructions`); setInstructions(instr.data.instructions); } catch {}
       // Fetch finance data
-      try { const [fb, fl, cs, sc, ch] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`), axios.get(`${API}/finance/cash-holders`)]);
-        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders);
+      try { const [fb, fl, cs, sc, ch, ms] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/finance/monthly-stats`).catch(()=>({data:{monthly_stats:[]}}))]);
+        setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders); setMonthlyStats(ms.data.monthly_stats||[]);
         try { const cr = await axios.get(`${API}/config/commission-rates`); if(cr.data.config?.rates) setRateForm(prev=>({...prev,...cr.data.config.rates})); } catch{}
       } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
@@ -373,6 +374,23 @@ export default function AdminCRMPanel() {
               <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Bank Account</p><p className="font-heading text-2xl font-bold text-[#3B5249]" data-testid="bank-balance">Rs.{finBalance.bank}</p></div>
               <div className="bg-[#3B5249] rounded-xl p-4 text-center"><p className="text-xs text-white/70 uppercase">Working Capital</p><p className="font-heading text-2xl font-bold text-white" data-testid="total-balance">Rs.{finBalance.total}</p></div>
             </div>
+            {/* Monthly Financial Chart */}
+            {monthlyStats.length > 0 && (
+              <div className="mb-4" data-testid="admin-monthly-finance-chart">
+                <h4 className="font-heading text-sm font-medium mb-3">Monthly Overview (Credits / Debits / Expenses)</h4>
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={monthlyStats}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E3DB" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={(v) => `Rs.${v}`} />
+                    <Bar dataKey="credits" name="Credits" fill="#6B8E6B" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="debits" name="Debits" fill="#B75D69" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="expenses" name="Expenses" fill="#D4A373" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
             {/* Cash Holders */}
             <div className="mt-4 mb-4"><div className="flex justify-between items-center mb-2"><h4 className="font-heading text-sm font-medium">Cash Holders (Employees)</h4>
               <Select onValueChange={async(uid)=>{const u=allUsers.find(x=>x.id===uid);if(!u)return;const amt=prompt(`Assign cash to ${u.name} (Rs.):`);if(!amt)return;try{await axios.post(`${API}/finance/assign-cash`,{user_id:uid,user_name:u.name,amount:Number(amt)});toast.success(`Rs.${amt} assigned to ${u.name}`);fetchData();}catch{toast.error("Failed");}}}><SelectTrigger className="h-7 w-36 text-[10px] rounded-full"><SelectValue placeholder="Assign cash to..."/></SelectTrigger><SelectContent>{allUsers.filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id} className="text-xs">{u.name}</SelectItem>)}</SelectContent></Select></div>

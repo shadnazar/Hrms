@@ -171,8 +171,11 @@ export default function TelecallerDashboard() {
                   <div className="cursor-pointer" onClick={() => openCustomerLog(lead)}><p className="font-heading font-medium text-[#2C3531]">{lead.name}</p><p className="text-sm text-[#59615D]">{lead.phone_number}</p></div>
                   <div className="flex flex-col items-end gap-1">
                     <Badge className={`${STATUS_COLORS[lead.status] || "bg-gray-100"} text-[10px]`}>{lead.status?.replace("_", " ")}</Badge>
-                    {lead.next_repeat_order_date === today && <Badge className="bg-orange-100 text-orange-800 text-[10px]">REPEAT ORDER</Badge>}
-                    {lead.next_relationship_date === today && <Badge className="bg-pink-100 text-pink-800 text-[10px]">RELATIONSHIP</Badge>}
+                    {lead.last_order_date && <Badge className="bg-emerald-100 text-emerald-800 text-[10px]" data-testid={`repeat-badge-${lead.id}`}>REPEAT CUSTOMER</Badge>}
+                    {lead.next_repeat_order_date === today && <Badge className="bg-orange-100 text-orange-800 text-[10px]">REPEAT ORDER DUE</Badge>}
+                    {lead.next_repeat_order_date && lead.next_repeat_order_date !== today && lead.next_repeat_order_date > today && <Badge className="bg-orange-50 text-orange-600 text-[9px]">Repeat: {lead.next_repeat_order_date}</Badge>}
+                    {lead.next_relationship_date === today && <Badge className="bg-pink-100 text-pink-800 text-[10px]">RELATIONSHIP CALL</Badge>}
+                    {lead.next_relationship_date && lead.next_relationship_date !== today && lead.next_relationship_date > today && <Badge className="bg-pink-50 text-pink-600 text-[9px]">Relation: {lead.next_relationship_date}</Badge>}
                   </div>
                 </div>
                 {lead.remarks && <p className="text-xs text-[#59615D] mb-3 line-clamp-2">{lead.remarks}</p>}
