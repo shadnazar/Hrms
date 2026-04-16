@@ -56,6 +56,13 @@ export default function AdminCRMPanel() {
   const [showRateEditor, setShowRateEditor] = useState(false);
   const [rateForm, setRateForm] = useState({telecaller:8,agent:10,district_manager:5,sales_manager:5});
   const [monthlyStats, setMonthlyStats] = useState([]);
+  const [pnl, setPnl] = useState(null);
+  const [pnlMonth, setPnlMonth] = useState((new Date().getMonth()+1).toString());
+  const [pnlYear, setPnlYear] = useState(new Date().getFullYear().toString());
+  const [revEntries, setRevEntries] = useState([]);
+  const [showRevEntry, setShowRevEntry] = useState(false);
+  const [revForm, setRevForm] = useState({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});
+  const [resetStatus, setResetStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   // Dialogs
@@ -75,7 +82,7 @@ export default function AdminCRMPanel() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [createRole, setCreateRole] = useState("telecaller");
   // Forms
-  const [userForm, setUserForm] = useState({name:"",email:"",password:"",language:"",district:"",area:"",region_id:""});
+  const [userForm, setUserForm] = useState({name:"",email:"",password:"",language:"",district:"",area:"",region_id:"",salary:0,incentive:0});
   const [editForm, setEditForm] = useState({name:"",email:"",password:"",language:"",district:"",area:""});
   const [expenseForm, setExpenseForm] = useState({title:"",amount:0,category:"general",description:"",proof_path:""});
   const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0,working_days:0,total_working_days:30});
@@ -105,6 +112,9 @@ export default function AdminCRMPanel() {
       // Fetch finance data
       try { const [fb, fl, cs, sc, ch, ms] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`), axios.get(`${API}/commissions/summary`), axios.get(`${API}/config/settlement`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/finance/monthly-stats`).catch(()=>({data:{monthly_stats:[]}}))]);
         setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions); setCommSummary(cs.data); setSettlementCfg(sc.data.settlement); setCashHolders(ch.data.holders); setMonthlyStats(ms.data.monthly_stats||[]);
+        try { const [p, re, rs] = await Promise.all([axios.get(`${API}/pnl?month=${(new Date().getMonth()+1)}&year=${new Date().getFullYear()}`).catch(()=>({data:null})), axios.get(`${API}/revenue-entries`).catch(()=>({data:{entries:[]}})), axios.get(`${API}/admin/hard-reset/status`).catch(()=>({data:{pending:false}}))]);
+          setPnl(p.data); setRevEntries(re.data.entries||[]); setResetStatus(rs.data);
+        } catch {}
         try { const cr = await axios.get(`${API}/config/commission-rates`); if(cr.data.config?.rates) setRateForm(prev=>({...prev,...cr.data.config.rates})); } catch{}
       } catch(e) { console.error("Finance fetch:", e); }
     } catch(e){console.error(e);}
@@ -214,7 +224,7 @@ export default function AdminCRMPanel() {
 
         <Tabs defaultValue="users" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"commissions",l:"Commission"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"instructions",l:"Instructions"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
+            {[{v:"users",l:"Users"},{v:"products",l:"Products"},{v:"pnl",l:"P&L"},{v:"states",l:"States"},{v:"orders",l:"Orders"},{v:"leads",l:"Leads"},{v:"finance",l:"Finance"},{v:"commissions",l:"Commission"},{v:"funds",l:"Funds"},{v:"expenses",l:"Expenses"},{v:"payroll",l:"Payroll"},{v:"instructions",l:"Instructions"},{v:"hr",l:"HR"},{v:"invest",l:"Invest"},{v:"content",l:"Content"},{v:"audit",l:"Audit"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-2.5 py-1.5" data-testid={`admin-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -224,7 +234,7 @@ export default function AdminCRMPanel() {
             <div className="flex flex-col sm:flex-row gap-3 justify-between mb-4">
               <h3 className="font-heading text-lg font-medium">All Users ({allUsers.length})</h3>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter master password to HARD RESET all data (leads, orders, commissions, expenses, etc.):");if(!pw)return;if(!window.confirm("This will DELETE all operational data. Users & products will be kept. Continue?"))return;try{await axios.post(`${API}/admin/hard-reset`,{password:pw});toast.success("All data cleared!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="hard-reset-btn">Hard Reset</Button>
+                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter master password (AMVPA2478F@123) for HARD RESET.\nThis schedules a 48-hour reset. You can cancel within that time.");if(!pw)return;try{const{data}=await axios.post(`${API}/admin/hard-reset`,{password:pw});toast.success(data.message);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="hard-reset-btn">Hard Reset</Button>
                 <Input placeholder="Search users..." value={search} onChange={e=>setSearch(e.target.value)} className="rounded-xl w-48" data-testid="admin-search"/>
                 <Button className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCreateUser(true)} data-testid="create-user-btn"><Plus className="w-4 h-4 mr-1"/>Create User</Button>
               </div>
@@ -277,6 +287,51 @@ export default function AdminCRMPanel() {
               </div>))}
               {products.length===0&&<p className="text-[#59615D] text-sm col-span-3 text-center py-6">No products. Add your first product.</p>}
             </div>
+          </div></TabsContent>
+
+          {/* P&L TAB */}
+          <TabsContent value="pnl"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5" data-testid="pnl-tab">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Profit & Loss Statement</h3>
+              <div className="flex gap-2">
+                <Select value={pnlMonth} onValueChange={async v=>{setPnlMonth(v);try{const{data}=await axios.get(`${API}/pnl?month=${v}&year=${pnlYear}`);setPnl(data);}catch{}}}><SelectTrigger className="w-20 h-7 text-xs rounded-full"><SelectValue/></SelectTrigger><SelectContent>{[{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}].map(m=><SelectItem key={m.v} value={m.v}>{m.l}</SelectItem>)}</SelectContent></Select>
+                <Select value={pnlYear} onValueChange={async v=>{setPnlYear(v);try{const{data}=await axios.get(`${API}/pnl?month=${pnlMonth}&year=${v}`);setPnl(data);}catch{}}}><SelectTrigger className="w-20 h-7 text-xs rounded-full"><SelectValue/></SelectTrigger><SelectContent>{["2025","2026","2027"].map(y=><SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent></Select>
+                <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setRevForm({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});setShowRevEntry(true);}} data-testid="add-revenue-btn"><Plus className="w-3 h-3 mr-1"/>Add Revenue</Button>
+              </div>
+            </div>
+            {pnl ? (<>
+              <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Total Revenue</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{pnl.revenue?.total||0}</p></div>
+                <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Gross Profit</p><p className="font-heading text-xl font-bold text-[#6B8E6B]">Rs.{pnl.gross_profit||0}</p></div>
+                <div className={`rounded-xl p-4 text-center ${(pnl.net_profit||0)>=0?"bg-[#6B8E6B]":"bg-[#B75D69]"}`}><p className="text-[10px] text-white/80 uppercase">Net Profit</p><p className="font-heading text-xl font-bold text-white">Rs.{pnl.net_profit||0}</p></div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div className="border border-[#E5E3DB] rounded-xl p-4">
+                  <h4 className="font-heading text-sm font-medium mb-2 text-[#6B8E6B]">Revenue</h4>
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between"><span>CRM Orders ({pnl.revenue?.crm_count||0})</span><span className="font-semibold">Rs.{pnl.revenue?.crm_orders||0}</span></div>
+                    {Object.entries(pnl.revenue?.external||{}).map(([k,v])=>(<div key={k} className="flex justify-between"><span className="capitalize">{k} ({v.count})</span><span className="font-semibold">Rs.{v.net_received||0}</span></div>))}
+                    <div className="border-t pt-1 flex justify-between font-semibold"><span>Total</span><span>Rs.{pnl.revenue?.total||0}</span></div>
+                  </div>
+                </div>
+                <div className="border border-[#E5E3DB] rounded-xl p-4">
+                  <h4 className="font-heading text-sm font-medium mb-2 text-[#B75D69]">Expenses</h4>
+                  <div className="space-y-1 text-xs">
+                    {Object.entries(pnl.expenses?.by_category||{}).map(([k,v])=>(<div key={k} className="flex justify-between"><span className="capitalize">{k}</span><span>Rs.{v}</span></div>))}
+                    <div className="flex justify-between"><span>Salaries</span><span>Rs.{pnl.expenses?.salary||0}</span></div>
+                    <div className="flex justify-between"><span>Commissions</span><span>Rs.{pnl.expenses?.commissions||0}</span></div>
+                    <div className="border-t pt-1 flex justify-between font-semibold"><span>Total Outflow</span><span>Rs.{(pnl.expenses?.total||0)+(pnl.expenses?.salary||0)+(pnl.expenses?.commissions||0)}</span></div>
+                  </div>
+                </div>
+              </div>
+              <div className="border border-[#E5E3DB] rounded-xl p-3 text-xs"><b>Settlement Charges:</b> Rs.{pnl.deductions?.settlement_charges||0} ({pnl.deductions?.prepaid_count||0} prepaid orders)</div>
+            </>) : <p className="text-center py-8 text-[#59615D] text-sm">Loading P&L...</p>}
+            {/* External Revenue Entries */}
+            {revEntries.length>0&&<div className="mt-4"><h4 className="font-heading text-sm font-medium mb-2">External Revenue Entries</h4>
+              <div className="space-y-1">{revEntries.slice(0,10).map(r=>(<div key={r.id} className="border border-[#E5E3DB] rounded-lg p-2 flex justify-between items-center text-xs"><div><Badge variant="outline" className="text-[8px] capitalize mr-1">{r.platform}</Badge><span>{r.order_ref||r.notes||"Entry"}</span><span className="text-[#59615D] ml-2">{r.date}</span></div><div className="flex items-center gap-2"><span className="font-semibold">Rs.{r.sale_amount} → Net Rs.{r.net_received}</span><Button size="sm" variant="ghost" className="h-5 w-5 p-0 text-red-400" onClick={async()=>{try{await axios.delete(`${API}/revenue-entries/${r.id}`);toast.success("Deleted");fetchData();}catch{toast.error("Failed");}}}><X className="w-3 h-3"/></Button></div></div>))}</div>
+            </div>}
+            {/* Hard Reset Status */}
+            {resetStatus?.pending&&<div className="mt-4 bg-red-50 border border-red-200 rounded-xl p-4"><p className="text-sm font-medium text-red-800">Hard Reset Scheduled</p><p className="text-xs text-red-600">Executes at: {resetStatus.execute_at?.slice(0,19).replace("T"," ")}</p><div className="flex gap-2 mt-2"><Button size="sm" variant="outline" className="rounded-full text-xs border-red-300 text-red-600" onClick={async()=>{try{await axios.post(`${API}/admin/hard-reset/cancel`);toast.success("Reset cancelled");fetchData();}catch{toast.error("Failed");}}} data-testid="cancel-reset-btn">Cancel Reset</Button><Button size="sm" className="rounded-full text-xs bg-red-600 text-white" onClick={async()=>{const pw=prompt("Re-enter password to execute NOW:");if(!pw)return;try{await axios.post(`${API}/admin/hard-reset/execute`,{password:pw});toast.success("Data cleared!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="execute-reset-btn">Execute Now</Button></div></div>}
           </div></TabsContent>
 
           {/* STATES TAB - with district auto-load and agent/manager assignment */}
@@ -524,12 +579,13 @@ export default function AdminCRMPanel() {
       {/* CREATE USER */}
       <Dialog open={showCreateUser} onOpenChange={setShowCreateUser}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="create-user-dialog"><DialogHeader><DialogTitle className="font-heading">Create User</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label className="text-xs font-medium">Role</Label><Select value={createRole} onValueChange={v=>{setCreateRole(v);setUserForm({name:"",email:"",password:"",language:"",district:"",area:"",region_id:""});}}><SelectTrigger className="rounded-xl" data-testid="create-role-select"><SelectValue/></SelectTrigger><SelectContent>{ROLE_OPTIONS.map(r=><SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs font-medium">Role</Label><Select value={createRole} onValueChange={v=>{setCreateRole(v);setUserForm({name:"",email:"",password:"",language:"",district:"",area:"",region_id:"",salary:0,incentive:0});}}><SelectTrigger className="rounded-xl" data-testid="create-role-select"><SelectValue/></SelectTrigger><SelectContent>{ROLE_OPTIONS.map(r=><SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent></Select></div>
           <div><Label className="text-xs font-medium">Full Name</Label><Input value={userForm.name} onChange={e=>setUserForm(f=>({...f,name:e.target.value}))} placeholder="Enter full name" className="rounded-xl" data-testid="create-name-input"/></div>
           <div><Label className="text-xs font-medium">Email Address</Label><Input value={userForm.email} onChange={e=>setUserForm(f=>({...f,email:e.target.value}))} placeholder="user@celestaglow.com" className="rounded-xl" data-testid="create-email-input"/></div>
           <div><Label className="text-xs font-medium">Password</Label><Input type="text" value={userForm.password} onChange={e=>setUserForm(f=>({...f,password:e.target.value}))} placeholder="Leave empty for default" className="rounded-xl" data-testid="create-password-input"/></div>
           {createRole==="telecaller"&&<div><Label className="text-xs font-medium">Language(s)</Label><Input value={userForm.language} onChange={e=>setUserForm(f=>({...f,language:e.target.value}))} placeholder="Malayalam, Hindi, English..." className="rounded-xl" data-testid="create-language-input"/></div>}
           {(createRole==="agent"||createRole==="district_manager")&&<><div><Label className="text-xs font-medium">District</Label><Input value={userForm.district} onChange={e=>setUserForm(f=>({...f,district:e.target.value}))} placeholder="e.g. Ernakulam" className="rounded-xl"/></div>{createRole==="agent"&&<div><Label className="text-xs font-medium">Area</Label><Input value={userForm.area} onChange={e=>setUserForm(f=>({...f,area:e.target.value}))} placeholder="e.g. Kakkanad" className="rounded-xl"/></div>}<div><Label className="text-xs font-medium">Region</Label><Select value={userForm.region_id} onValueChange={v=>setUserForm(f=>({...f,region_id:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select region"/></SelectTrigger><SelectContent>{regions.map(r=><SelectItem key={r.id} value={r.id}>{r.name} - {r.district}</SelectItem>)}</SelectContent></Select></div></>}
+          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs font-medium">Salary (Rs./month)</Label><Input type="number" value={userForm.salary||""} onChange={e=>setUserForm(f=>({...f,salary:Number(e.target.value)}))} placeholder="Monthly salary" className="rounded-xl" data-testid="create-salary-input"/></div><div><Label className="text-xs font-medium">Incentive (Rs.)</Label><Input type="number" value={userForm.incentive||""} onChange={e=>setUserForm(f=>({...f,incentive:Number(e.target.value)}))} placeholder="Monthly incentive" className="rounded-xl" data-testid="create-incentive-input"/></div></div>
           <Button onClick={handleCreateUser} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-create-user-btn">Create User</Button>
         </div>
       </DialogContent></Dialog>
@@ -687,6 +743,21 @@ export default function AdminCRMPanel() {
         <div><Label className="text-xs font-medium">Priority</Label><Select value={instrForm.priority} onValueChange={v=>setInstrForm(f=>({...f,priority:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="normal">Normal</SelectItem><SelectItem value="high">High</SelectItem><SelectItem value="urgent">Urgent</SelectItem></SelectContent></Select></div>
         <Button onClick={async()=>{if(!instrForm.title)return toast.error("Title required");try{await axios.post(`${API}/instructions`,instrForm);toast.success("Instruction sent!");setShowInstruction(false);setInstrForm({title:"",content:"",target_role:"all",priority:"normal"});fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Send Instruction</Button>
       </div></DialogContent></Dialog>
+
+      {/* REVENUE ENTRY DIALOG */}
+      <Dialog open={showRevEntry} onOpenChange={setShowRevEntry}><DialogContent className="rounded-2xl" data-testid="revenue-entry-dialog"><DialogHeader><DialogTitle className="font-heading">Add Revenue Entry</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Platform</Label><Select value={revForm.platform} onValueChange={v=>setRevForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="amazon">Amazon</SelectItem><SelectItem value="flipkart">Flipkart</SelectItem><SelectItem value="website">Website</SelectItem><SelectItem value="offline">Offline/Counter</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs">Sale Amount (Rs.)</Label><Input type="number" value={revForm.sale_amount} onChange={e=>setRevForm(f=>({...f,sale_amount:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Platform Fee/Commission (Rs.)</Label><Input type="number" value={revForm.platform_fee} onChange={e=>setRevForm(f=>({...f,platform_fee:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Shipping Cost (Rs.)</Label><Input type="number" value={revForm.shipping_cost} onChange={e=>setRevForm(f=>({...f,shipping_cost:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Settlement Charge (Rs.)</Label><Input type="number" value={revForm.settlement_charge} onChange={e=>setRevForm(f=>({...f,settlement_charge:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Order Reference</Label><Input value={revForm.order_ref} onChange={e=>setRevForm(f=>({...f,order_ref:e.target.value}))} placeholder="e.g. AMZ-12345" className="rounded-xl"/></div>
+          <div><Label className="text-xs">Date</Label><Input type="date" value={revForm.date} onChange={e=>setRevForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Net Received</p><p className="font-heading text-lg font-bold text-[#3B5249]">Rs.{revForm.sale_amount - revForm.platform_fee - revForm.shipping_cost - revForm.settlement_charge}</p></div>
+          <Button onClick={async()=>{try{await axios.post(`${API}/revenue-entries`,revForm);toast.success("Revenue entry added!");setShowRevEntry(false);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Add Entry</Button>
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }

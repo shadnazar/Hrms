@@ -131,29 +131,29 @@ SEED_REGIONS = [
     {"id": "reg-002", "name": "Thiruvananthapuram", "district": "Thiruvananthapuram", "state": "Kerala", "pincode": "695001", "areas": ["Pattom", "Kowdiar", "Thampanoor", "Kazhakkoottam"], "localities": []},
 ]
 SEED_USERS = {
-    "admins": [{"id": "admin-001", "email": "admin@celestaglow.com", "name": "Admin User", "password": "admin123"}],
-    "sales_managers": [{"id": "sm-001", "email": "salesmanager@celestaglow.com", "name": "Hubby Brahman", "password": "sm123", "commission_earned": 0}],
-    "managers": [{"id": "mgr-001", "email": "manager1@celestaglow.com", "name": "Karim PK", "password": "mgr123", "region_id": "reg-001", "commission_earned": 0}],
+    "admins": [{"id": "admin-001", "email": "admin@celestaglow.com", "name": "Admin User", "password": "admin123", "salary": 0, "incentive": 0}],
+    "sales_managers": [{"id": "sm-001", "email": "salesmanager@celestaglow.com", "name": "Hubby Brahman", "password": "sm123", "commission_earned": 0, "salary": 25000, "incentive": 5000}],
+    "managers": [{"id": "mgr-001", "email": "manager1@celestaglow.com", "name": "Karim PK", "password": "mgr123", "region_id": "reg-001", "commission_earned": 0, "salary": 22000, "incentive": 3000}],
     "telecallers": [
-        {"id": "tc-001", "email": "telecaller1@celestaglow.com", "name": "Priya Nair", "password": "tc123", "phone": "9847012345", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
-        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "phone": "9847023456", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0},
-        {"id": "tc-003", "email": "telecaller3@celestaglow.com", "name": "Sneha Thomas", "password": "tc123", "phone": "9847034567", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0}
+        {"id": "tc-001", "email": "telecaller1@celestaglow.com", "name": "Priya Nair", "password": "tc123", "phone": "9847012345", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0, "salary": 15000, "incentive": 2000},
+        {"id": "tc-002", "email": "telecaller2@celestaglow.com", "name": "Anjali Menon", "password": "tc123", "phone": "9847023456", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0, "salary": 15000, "incentive": 2000},
+        {"id": "tc-003", "email": "telecaller3@celestaglow.com", "name": "Sneha Thomas", "password": "tc123", "phone": "9847034567", "status": "active", "commission_earned": 0, "total_calls": 0, "conversions": 0, "salary": 15000, "incentive": 2000}
     ],
     "agents": [
-        {"id": "agent-001", "email": "agent1@celestaglow.com", "name": "Suresh Pillai", "password": "agent123", "phone": "9961012345", "district": "Ernakulam", "area": "Kakkanad", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
-        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "phone": "9961023456", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0},
-        {"id": "agent-003", "email": "agent3@celestaglow.com", "name": "Rahul Vijay", "password": "agent123", "phone": "9961034567", "district": "Ernakulam", "area": "Edappally", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0}
+        {"id": "agent-001", "email": "agent1@celestaglow.com", "name": "Suresh Pillai", "password": "agent123", "phone": "9961012345", "district": "Ernakulam", "area": "Kakkanad", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0, "salary": 12000, "incentive": 1500},
+        {"id": "agent-002", "email": "agent2@celestaglow.com", "name": "Deepa Krishnan", "password": "agent123", "phone": "9961023456", "district": "Thiruvananthapuram", "area": "Pattom", "region_id": "reg-002", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0, "salary": 12000, "incentive": 1500},
+        {"id": "agent-003", "email": "agent3@celestaglow.com", "name": "Rahul Vijay", "password": "agent123", "phone": "9961034567", "district": "Ernakulam", "area": "Edappally", "region_id": "reg-001", "status": "active", "inventory": {}, "commission_earned": 0, "total_sales": 0, "salary": 12000, "incentive": 1500}
     ],
-    "finance_managers": [{"id": "fin-001", "email": "finance@celestaglow.com", "name": "Lakshmi Devi", "password": "fin123"}],
-    "hr_managers": [{"id": "hr-001", "email": "hrmanager@celestaglow.com", "name": "Meera Nair", "password": "hr123"}],
-    "social_media_managers": [{"id": "smm-001", "email": "socialmedia@celestaglow.com", "name": "Vikram Menon", "password": "social123"}],
+    "finance_managers": [{"id": "fin-001", "email": "finance@celestaglow.com", "name": "Lakshmi Devi", "password": "fin123", "salary": 20000, "incentive": 3000}],
+    "hr_managers": [{"id": "hr-001", "email": "hrmanager@celestaglow.com", "name": "Meera Nair", "password": "hr123", "salary": 20000, "incentive": 2500}],
+    "social_media_managers": [{"id": "smm-001", "email": "socialmedia@celestaglow.com", "name": "Vikram Menon", "password": "social123", "salary": 18000, "incentive": 2000}],
     "inhouse_telecallers": [
-        {"id": "iht-001", "email": "inhouse1@celestaglow.com", "name": "Divya Kumar", "password": "ih123", "total_contacted": 0, "total_followups": 0},
-        {"id": "iht-002", "email": "inhouse2@celestaglow.com", "name": "Sneha Raj", "password": "ih123", "total_contacted": 0, "total_followups": 0}
+        {"id": "iht-001", "email": "inhouse1@celestaglow.com", "name": "Divya Kumar", "password": "ih123", "total_contacted": 0, "total_followups": 0, "salary": 14000, "incentive": 1500},
+        {"id": "iht-002", "email": "inhouse2@celestaglow.com", "name": "Sneha Raj", "password": "ih123", "total_contacted": 0, "total_followups": 0, "salary": 14000, "incentive": 1500}
     ],
-    "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123"}],
-    "videographers": [{"id": "vid-001", "email": "videographer@celestaglow.com", "name": "Arun Mohan", "password": "vid123"}],
-    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123"}]
+    "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123", "salary": 18000, "incentive": 2000}],
+    "videographers": [{"id": "vid-001", "email": "videographer@celestaglow.com", "name": "Arun Mohan", "password": "vid123", "salary": 16000, "incentive": 1500}],
+    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123", "salary": 16000, "incentive": 1500}]
 }
 
 async def seed_database():
@@ -183,6 +183,10 @@ async def seed_database():
                 if u.get("phone"):
                     await db[coll_name].update_one({"email": u["email"], "phone": {"$in": [None, ""]}}, {"$set": {"phone": u["phone"]}}, upsert=False)
                     await db[coll_name].update_one({"email": u["email"], "phone": {"$exists": False}}, {"$set": {"phone": u["phone"]}}, upsert=False)
+                # Update salary/incentive if present in seed but missing in DB
+                for fld in ["salary", "incentive"]:
+                    if u.get(fld) is not None:
+                        await db[coll_name].update_one({"email": u["email"], fld: {"$exists": False}}, {"$set": {fld: u[fld]}}, upsert=False)
     for idx in [("leads","assigned_to"),("leads","status"),("leads","phone_number"),("orders","created_by"),("orders","status"),("commissions","user_id"),("fund_requests","requested_by"),("expenses","status"),("payroll","user_id"),("tasks","assigned_to"),("audit_logs","timestamp"),("influencers","assigned_to"),("content_briefs","assigned_to"),("leaves","user_id"),("complaints","user_id")]:
         await db[idx[0]].create_index(idx[1])
     logger.info("Database seeded")
@@ -847,10 +851,11 @@ async def create_payroll(data: dict, current_user: dict = Depends(get_current_us
     if current_user['role'] not in ['admin','finance_manager','hr_manager']: raise HTTPException(status_code=403)
     pr = {"id": f"pay-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id",""), "user_name": data.get("user_name",""),
           "user_role": data.get("user_role",""), "month": data.get("month",""), "year": data.get("year",""),
-          "basic_salary": data.get("basic_salary",0), "bonus": data.get("bonus",0),
-          "deductions": data.get("deductions",0), "commission": data.get("commission",0),
+          "basic_salary": data.get("basic_salary",0), "incentive": data.get("incentive",0), "bonus": data.get("bonus",0),
+          "deductions": data.get("deductions",0), "advance_deductions": data.get("advance_deductions",0),
+          "commission": data.get("commission",0),
           "working_days": data.get("working_days", 0), "total_working_days": data.get("total_working_days", 30),
-          "net_salary": data.get("basic_salary",0) + data.get("bonus",0) + data.get("commission",0) - data.get("deductions",0),
+          "net_salary": data.get("basic_salary",0) + data.get("incentive",0) + data.get("bonus",0) + data.get("commission",0) - data.get("deductions",0) - data.get("advance_deductions",0),
           "status": "pending", "paid_at": None, "proof_path": "",
           "created_at": datetime.now(timezone.utc).isoformat()}
     await db.payroll.insert_one(pr); pr.pop("_id",None)
@@ -1669,21 +1674,55 @@ async def reset_finance(data: dict, current_user: dict = Depends(get_current_use
     return {"message": "Finance reset to zero"}
 
 
+HARD_RESET_PASSWORD = "AMVPA2478F@123"
+pending_hard_reset = {}  # {admin_id: {"requested_at": datetime, "execute_at": datetime}}
+
 @api_router.post("/admin/hard-reset")
 async def hard_reset(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
         raise HTTPException(status_code=403)
-    await check_delete_password(data.get("password", ""), current_user)
-    # Clear all operational data but keep users, products, regions, states, config
+    pw = data.get("password", "")
+    if pw != HARD_RESET_PASSWORD:
+        raise HTTPException(status_code=403, detail="Wrong password")
+    # Schedule 48hr reset
+    now = datetime.now(timezone.utc)
+    pending_hard_reset["pending"] = {"requested_at": now.isoformat(), "execute_at": (now + timedelta(hours=48)).isoformat(), "requested_by": current_user['id']}
+    return {"message": "Hard reset scheduled. Will execute in 48 hours. Use cancel endpoint to abort.", "execute_at": (now + timedelta(hours=48)).isoformat()}
+
+@api_router.get("/admin/hard-reset/status")
+async def hard_reset_status(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    p = pending_hard_reset.get("pending")
+    if not p:
+        return {"pending": False}
+    return {"pending": True, **p}
+
+@api_router.post("/admin/hard-reset/cancel")
+async def cancel_hard_reset(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    if "pending" in pending_hard_reset:
+        del pending_hard_reset["pending"]
+        return {"message": "Hard reset cancelled"}
+    return {"message": "No pending reset"}
+
+@api_router.post("/admin/hard-reset/execute")
+async def execute_hard_reset(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    pw = data.get("password", "")
+    if pw != HARD_RESET_PASSWORD:
+        raise HTTPException(status_code=403, detail="Wrong password")
     for coll in ["leads", "orders", "commissions", "expenses", "investments", "payroll",
                  "fund_requests", "tasks", "instructions", "audit_logs", "leaves", "complaints",
                  "finance_ledger", "cash_holders", "influencers", "content_briefs", "contacts",
-                 "inhouse_call_logs", "daily_goals"]:
+                 "inhouse_call_logs", "daily_goals", "revenue_entries", "advances"]:
         await db[coll].delete_many({})
     await db.finance_balance.update_one({"id": "main"}, {"$set": {"cash": 0, "bank": 0}}, upsert=True)
-    # Reset user stats
     for coll_name in ROLE_COLLECTIONS.values():
         await db[coll_name].update_many({}, {"$set": {"commission_earned": 0, "total_sales": 0, "total_calls": 0, "conversions": 0, "total_contacted": 0, "total_followups": 0}})
+    pending_hard_reset.pop("pending", None)
     await log_audit("hard_reset", "system", "all", current_user['id'], current_user.get('name', ''), "Full system data reset")
     return {"message": "All operational data cleared. Users and products preserved."}
 
@@ -1756,7 +1795,7 @@ async def clear_data(data: dict, current_user: dict = Depends(get_current_user))
 
 @api_router.get("/commissions/summary")
 async def get_commission_summary(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','sales_manager','district_manager','finance_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','sales_manager','district_manager','finance_manager','hr_manager']: raise HTTPException(status_code=403)
     comms = await db.commissions.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
     today = date.today()
     week_start = (today - timedelta(days=today.weekday())).isoformat()
@@ -1883,6 +1922,243 @@ async def get_finance_monthly_stats(current_user: dict = Depends(get_current_use
         r["debits"] = round(r["debits"], 2)
         r["expenses"] = round(r["expenses"], 2)
     return {"monthly_stats": result}
+
+
+# ==================== P&L REVENUE ENTRIES ====================
+@api_router.post("/revenue-entries")
+async def create_revenue_entry(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']:
+        raise HTTPException(status_code=403)
+    entry = {"id": f"rev-{uuid.uuid4().hex[:8]}", "platform": data.get("platform", "offline"),
+             "sale_amount": data.get("sale_amount", 0), "platform_fee": data.get("platform_fee", 0),
+             "shipping_cost": data.get("shipping_cost", 0), "settlement_charge": data.get("settlement_charge", 0),
+             "net_received": data.get("sale_amount", 0) - data.get("platform_fee", 0) - data.get("shipping_cost", 0) - data.get("settlement_charge", 0),
+             "order_ref": data.get("order_ref", ""), "notes": data.get("notes", ""),
+             "date": data.get("date", date.today().isoformat()),
+             "created_by": current_user['id'], "created_by_name": current_user.get('name', ''),
+             "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.revenue_entries.insert_one(entry); entry.pop("_id", None)
+    return {"entry": entry, "message": "Revenue entry added"}
+
+@api_router.get("/revenue-entries")
+async def get_revenue_entries(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']:
+        raise HTTPException(status_code=403)
+    return {"entries": await db.revenue_entries.find({}, {"_id": 0}).sort("date", -1).to_list(1000)}
+
+@api_router.delete("/revenue-entries/{rid}")
+async def delete_revenue_entry(rid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403)
+    await db.revenue_entries.delete_one({"id": rid})
+    return {"message": "Entry deleted"}
+
+@api_router.get("/pnl")
+async def get_profit_loss(month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']:
+        raise HTTPException(status_code=403)
+    # Revenue: CRM orders (delivered) + external revenue entries
+    oq = {"status": "delivered"}
+    if month and year:
+        prefix = f"{year}-{month.zfill(2)}"
+        oq["created_at"] = {"$regex": f"^{prefix}"}
+    crm_orders = await db.orders.find(oq, {"_id": 0}).to_list(5000)
+    crm_revenue = sum(o.get('total_amount', 0) for o in crm_orders)
+    # External entries
+    eq = {}
+    if month and year:
+        prefix = f"{year}-{month.zfill(2)}"
+        eq["date"] = {"$regex": f"^{prefix}"}
+    ext_entries = await db.revenue_entries.find(eq, {"_id": 0}).to_list(5000)
+    by_platform = {}
+    for e in ext_entries:
+        p = e.get('platform', 'other')
+        if p not in by_platform:
+            by_platform[p] = {"sale_amount": 0, "platform_fee": 0, "shipping_cost": 0, "settlement_charge": 0, "net_received": 0, "count": 0}
+        by_platform[p]["sale_amount"] += e.get('sale_amount', 0)
+        by_platform[p]["platform_fee"] += e.get('platform_fee', 0)
+        by_platform[p]["shipping_cost"] += e.get('shipping_cost', 0)
+        by_platform[p]["settlement_charge"] += e.get('settlement_charge', 0)
+        by_platform[p]["net_received"] += e.get('net_received', 0)
+        by_platform[p]["count"] += 1
+    total_ext_revenue = sum(v["net_received"] for v in by_platform.values())
+    total_revenue = crm_revenue + total_ext_revenue
+    # Settlement charges on CRM prepaid orders
+    settlement_cfg = await db.config.find_one({"id": "settlement"}, {"_id": 0})
+    settlement = settlement_cfg.get("settlement", {"type": "percentage", "value": 0}) if settlement_cfg else {"type": "percentage", "value": 0}
+    prepaid_orders = [o for o in crm_orders if o.get('payment_type') in ['online', 'upi']]
+    if settlement["type"] == "percentage":
+        crm_settlement = sum(o.get('total_amount', 0) * settlement["value"] / 100 for o in prepaid_orders)
+    else:
+        crm_settlement = len(prepaid_orders) * settlement["value"]
+    # Expenses
+    xq = {"status": "approved"}
+    if month and year:
+        prefix = f"{year}-{month.zfill(2)}"
+        xq["created_at"] = {"$regex": f"^{prefix}"}
+    expenses = await db.expenses.find(xq, {"_id": 0}).to_list(5000)
+    exp_by_cat = {}
+    for e in expenses:
+        cat = e.get('category', 'general')
+        exp_by_cat[cat] = exp_by_cat.get(cat, 0) + e.get('amount', 0)
+    total_expenses = sum(exp_by_cat.values())
+    # Payroll
+    pq = {"status": "processed"}
+    if month and year:
+        pq["month"] = month; pq["year"] = year
+    payroll = await db.payroll.find(pq, {"_id": 0}).to_list(500)
+    total_salary = sum(p.get('net_salary', 0) for p in payroll)
+    # Commissions
+    cq = {}
+    if month and year:
+        prefix = f"{year}-{month.zfill(2)}"
+        cq["created_at"] = {"$regex": f"^{prefix}"}
+    comms = await db.commissions.find(cq, {"_id": 0}).to_list(5000)
+    total_commissions = sum(c.get('commission_amount', 0) for c in comms)
+    gross_profit = total_revenue - crm_settlement
+    net_profit = gross_profit - total_expenses - total_salary - total_commissions
+    return {
+        "revenue": {"crm_orders": round(crm_revenue, 2), "crm_count": len(crm_orders), "external": {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in by_platform.items()}, "total_external": round(total_ext_revenue, 2), "total": round(total_revenue, 2)},
+        "deductions": {"settlement_charges": round(crm_settlement, 2), "prepaid_count": len(prepaid_orders)},
+        "gross_profit": round(gross_profit, 2),
+        "expenses": {"by_category": {k: round(v, 2) for k, v in exp_by_cat.items()}, "total": round(total_expenses, 2), "salary": round(total_salary, 2), "commissions": round(total_commissions, 2)},
+        "net_profit": round(net_profit, 2),
+        "month": month, "year": year
+    }
+
+# ==================== ADVANCE PAYMENTS ====================
+@api_router.post("/advances")
+async def create_advance(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager', 'finance_manager']:
+        raise HTTPException(status_code=403)
+    adv = {"id": f"adv-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id", ""),
+           "user_name": data.get("user_name", ""), "user_role": data.get("user_role", ""),
+           "amount": data.get("amount", 0), "type": data.get("type", "advance"),
+           "reason": data.get("reason", ""), "status": "active",
+           "deducted_in_payroll": False, "payroll_id": None,
+           "created_by": current_user['id'], "created_by_name": current_user.get('name', ''),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.advances.insert_one(adv); adv.pop("_id", None)
+    # Record in finance as debit (cash given to employee)
+    await record_transaction("debit", "advance", adv['amount'], f"Advance to {adv['user_name']} ({adv['type']})", reference_id=adv['id'], method=data.get("method", "cash"), created_by=current_user['id'])
+    return {"advance": adv, "message": "Advance recorded"}
+
+@api_router.get("/advances")
+async def get_advances(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager', 'finance_manager']:
+        raise HTTPException(status_code=403)
+    return {"advances": await db.advances.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.get("/advances/user/{uid}")
+async def get_user_advances(uid: str, current_user: dict = Depends(get_current_user)):
+    advs = await db.advances.find({"user_id": uid, "status": "active", "deducted_in_payroll": False}, {"_id": 0}).to_list(100)
+    return {"advances": advs, "total_pending": sum(a.get('amount', 0) for a in advs)}
+
+@api_router.delete("/advances/{aid}")
+async def delete_advance(aid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    adv = await db.advances.find_one({"id": aid}, {"_id": 0})
+    if not adv:
+        raise HTTPException(status_code=404)
+    if adv.get("deducted_in_payroll"):
+        raise HTTPException(status_code=400, detail="Already deducted in payroll, cannot remove")
+    await db.advances.delete_one({"id": aid})
+    await record_transaction("credit", "advance_reversal", adv['amount'], f"Advance reversed: {adv['user_name']}", reference_id=aid, method="cash", created_by=current_user['id'])
+    return {"message": "Advance removed and balance restored"}
+
+# ==================== EMAIL TEMPLATES ====================
+@api_router.post("/hr/send-email")
+async def hr_send_email(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    template = data.get("template", "custom")
+    to_email = data.get("to_email", "")
+    emp_name = data.get("emp_name", "")
+    if not to_email:
+        raise HTTPException(status_code=400, detail="Email required")
+    if template == "welcome":
+        subject = "Welcome to Celesta Glow - Appointment Letter"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#3B5249'>Welcome to Celesta Glow</h2>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>We are pleased to confirm your appointment at <b>Celesta Glow</b>.</p>
+<table style='width:100%;border-collapse:collapse;margin:15px 0'>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Position</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('position','')}</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('salary',0)}/month</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Joining Date</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('joining_date','')}</td></tr>
+</table>
+<p>We look forward to your contribution.</p>
+<p>Best regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    elif template == "increment":
+        subject = "Salary Revision - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#3B5249'>Salary Revision Letter</h2>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>We are pleased to inform you about your salary revision effective <b>{data.get('effective_date','')}</b>.</p>
+<table style='width:100%;border-collapse:collapse;margin:15px 0'>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Previous Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('old_salary',0)}</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>New Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('new_salary',0)}</td></tr>
+</table>
+<p>Congratulations on your growth!</p>
+<p>Best regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    elif template == "termination":
+        subject = "Notice of Termination - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#B75D69'>Notice of Termination</h2>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>This letter serves as formal notice of termination of your employment with Celesta Glow, effective <b>{data.get('effective_date','')}</b>.</p>
+<p><b>Reason:</b> {data.get('reason','')}</p>
+<p>Please ensure all company property is returned. Final settlement will be processed as per policy.</p>
+<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    elif template == "warning":
+        subject = "Official Warning - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#D4A373'>Official Warning</h2>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>This is an official warning regarding: <b>{data.get('reason','')}</b></p>
+<p>{data.get('details','')}</p>
+<p>Please ensure this does not repeat.</p>
+<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    else:
+        subject = data.get("subject", "Message from Celesta Glow HR")
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#3B5249'>Celesta Glow</h2>
+<p>Dear <b>{emp_name}</b>,</p>
+<div>{data.get('message','')}</div>
+<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    success = await send_email_async(to_email, subject, body)
+    # Log communication
+    comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "template": template, "to_email": to_email,
+            "emp_name": emp_name, "subject": subject, "status": "sent" if success else "failed",
+            "sent_by": current_user['id'], "sent_by_name": current_user.get('name', ''),
+            "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.hr_communications.insert_one(comm); comm.pop("_id", None)
+    return {"message": "Email sent" if success else "Email failed (SMTP not configured)", "communication": comm}
+
+@api_router.post("/hr/bulk-email")
+async def hr_bulk_email(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    emails = data.get("emails", [])
+    subject = data.get("subject", "Message from Celesta Glow")
+    message = data.get("message", "")
+    results = []
+    for em in emails:
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
+<h2 style='color:#3B5249'>Celesta Glow</h2>
+<p>Dear <b>{em.get('name','')}</b>,</p>
+<div>{message}</div>
+<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        success = await send_email_async(em.get('email',''), subject, body)
+        results.append({"email": em.get('email',''), "status": "sent" if success else "failed"})
+    return {"results": results, "total": len(emails), "sent": sum(1 for r in results if r['status'] == 'sent')}
+
+@api_router.get("/hr/communications")
+async def get_hr_communications(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    return {"communications": await db.hr_communications.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
 
 
 app.include_router(api_router)

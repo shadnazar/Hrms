@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, Loader2, Users, IndianRupee, Check, X, Calendar, Phone, Target, Plus } from "lucide-react";
+import { LogOut, Loader2, Users, IndianRupee, Check, X, Calendar, Phone, Target, Plus, Mail, Send, FileText, AlertTriangle, CreditCard } from "lucide-react";
 
 const API = "/api";
+const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
 
 export default function HRManagerDashboard() {
   const navigate = useNavigate();
@@ -24,11 +26,22 @@ export default function HRManagerDashboard() {
   const [dailyGoals, setDailyGoals] = useState([]);
   const [commSummary, setCommSummary] = useState({agents:[]});
   const [allUsers, setAllUsers] = useState([]);
+  const [advances, setAdvances] = useState([]);
+  const [communications, setCommunications] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [payrollMonth, setPayrollMonth] = useState("");
+  const [payrollMonth, setPayrollMonth] = useState((new Date().getMonth()+1).toString());
   const [payrollYear, setPayrollYear] = useState(new Date().getFullYear().toString());
   const [showCreatePayroll, setShowCreatePayroll] = useState(false);
-  const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0,working_days:0,total_working_days:30});
+  const [showAdvance, setShowAdvance] = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
+  const [showBulkEmail, setShowBulkEmail] = useState(false);
+  const [showEditSalary, setShowEditSalary] = useState(false);
+  const [selectedEmp, setSelectedEmp] = useState(null);
+  const [salaryForm, setSalaryForm] = useState({salary:0,incentive:0});
+  const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,incentive:0,bonus:0,deductions:0,advance_deductions:0,commission:0,working_days:0,total_working_days:30});
+  const [advForm, setAdvForm] = useState({user_id:"",user_name:"",user_role:"",amount:0,type:"advance",reason:"",method:"cash"});
+  const [emailForm, setEmailForm] = useState({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",salary:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:""});
+  const [bulkForm, setBulkForm] = useState({subject:"",message:"",selected:[]});
 
   const fetchData = useCallback(async () => {
     try {
@@ -40,35 +53,86 @@ export default function HRManagerDashboard() {
       setEmployees(emp.data.employees); setPayroll(pr.data.payroll);
       setLeaves(lv.data.leaves); setComplaints(cp.data.complaints);
       setCallLogs(cl.data.call_logs); setDailyGoals(dg.data.goals);
-      try { const [cs, au] = await Promise.all([axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[]}})), axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}}))]);
-        setCommSummary(cs.data); setAllUsers(au.data.users||[]); } catch {}
+      try { const [cs, au, adv, cm] = await Promise.all([
+        axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[]}})),
+        axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}})),
+        axios.get(`${API}/advances`).catch(()=>({data:{advances:[]}})),
+        axios.get(`${API}/hr/communications`).catch(()=>({data:{communications:[]}}))
+      ]);
+        setCommSummary(cs.data); setAllUsers(au.data.users||[]);
+        setAdvances(adv.data.advances||[]); setCommunications(cm.data.communications||[]);
+      } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const approveLeave = async (id, status) => { try { await axios.put(`${API}/leaves/${id}/approve`, { status }); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
   const resolveComplaint = async (id) => { try { await axios.put(`${API}/complaints/${id}`, { status: "resolved" }); toast.success("Resolved"); fetchData(); } catch { toast.error("Failed"); } };
   const processPayroll = async (id) => { try { await axios.put(`${API}/payroll/${id}/process`, {}); toast.success("Processed"); fetchData(); } catch { toast.error("Failed"); } };
+
   const handleCreatePayroll = async () => {
     if (!payrollForm.user_id) return toast.error("Select employee");
-    const net = Number(payrollForm.basic_salary) + Number(payrollForm.bonus) + Number(payrollForm.commission) - Number(payrollForm.deductions);
     try {
-      await axios.post(`${API}/payroll`, {...payrollForm, basic_salary: Number(payrollForm.basic_salary), bonus: Number(payrollForm.bonus), deductions: Number(payrollForm.deductions), commission: Number(payrollForm.commission), working_days: Number(payrollForm.working_days), total_working_days: Number(payrollForm.total_working_days)});
-      toast.success("Payroll created! Forwarded to Finance for approval.");
-      setShowCreatePayroll(false);
-      setPayrollForm({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,bonus:0,deductions:0,commission:0,working_days:0,total_working_days:30});
-      fetchData();
+      await axios.post(`${API}/payroll`, {...payrollForm, basic_salary: Number(payrollForm.basic_salary), incentive: Number(payrollForm.incentive), bonus: Number(payrollForm.bonus), deductions: Number(payrollForm.deductions), advance_deductions: Number(payrollForm.advance_deductions), commission: Number(payrollForm.commission), working_days: Number(payrollForm.working_days), total_working_days: Number(payrollForm.total_working_days)});
+      toast.success("Payroll created!"); setShowCreatePayroll(false); fetchData();
     } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleAdvance = async () => {
+    if (!advForm.user_id || !advForm.amount) return toast.error("Fill fields");
+    try {
+      await axios.post(`${API}/advances`, {...advForm, amount: Number(advForm.amount)});
+      toast.success("Advance recorded"); setShowAdvance(false); setAdvForm({user_id:"",user_name:"",user_role:"",amount:0,type:"advance",reason:"",method:"cash"}); fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleSendEmail = async () => {
+    if (!emailForm.to_email) return toast.error("Email required");
+    try {
+      await axios.post(`${API}/hr/send-email`, emailForm);
+      toast.success("Email sent!"); setShowEmail(false); fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleBulkEmail = async () => {
+    if (!bulkForm.selected.length) return toast.error("Select employees");
+    try {
+      const emails = bulkForm.selected.map(id => { const u = (allUsers.length>0?allUsers:employees).find(x=>x.id===id); return {name:u?.name||"",email:u?.email||""}; });
+      await axios.post(`${API}/hr/bulk-email`, {emails, subject: bulkForm.subject, message: bulkForm.message});
+      toast.success("Bulk email sent!"); setShowBulkEmail(false); setBulkForm({subject:"",message:"",selected:[]}); fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleEditSalary = async () => {
+    if (!selectedEmp) return;
+    try {
+      await axios.put(`${API}/users/${selectedEmp.id}/update`, {salary: Number(salaryForm.salary), incentive: Number(salaryForm.incentive)});
+      toast.success("Salary updated!"); setShowEditSalary(false); fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const selectEmpForPayroll = (v) => {
+    const u = (allUsers.length>0?allUsers:employees).find(x=>x.id===v);
+    if (!u) return;
+    const pendingAdv = advances.filter(a=>a.user_id===v && a.status==="active" && !a.deducted_in_payroll);
+    const advTotal = pendingAdv.reduce((s,a)=>s+a.amount,0);
+    setPayrollForm(f=>({...f,user_id:v,user_name:u.name||"",user_role:u.role||"",basic_salary:u.salary||0,incentive:u.incentive||0,advance_deductions:advTotal}));
   };
 
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
   const filteredPayroll = payroll.filter(p => {
-    if (payrollMonth && p.month !== payrollMonth) return false;
-    if (payrollYear && p.year !== payrollYear) return false;
+    if (payrollMonth && payrollMonth !== "all" && p.month !== payrollMonth) return false;
+    if (payrollYear && payrollYear !== "all" && p.year !== payrollYear) return false;
+    return true;
+  });
+  const filteredAdvances = advances.filter(a => {
+    const m = a.created_at?.slice(5,7)?.replace(/^0/,"");
+    const y = a.created_at?.slice(0,4);
+    if (payrollMonth && payrollMonth !== "all" && m !== payrollMonth) return false;
+    if (payrollYear && payrollYear !== "all" && y !== payrollYear) return false;
     return true;
   });
 
@@ -88,13 +152,24 @@ export default function HRManagerDashboard() {
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Users className="w-4 h-4 text-[#3B5249] mb-1"/><p className="font-heading text-xl font-semibold">{employees.length}</p><p className="text-[10px] text-[#59615D] uppercase">Employees</p></div>
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><IndianRupee className="w-4 h-4 text-[#A66E4E] mb-1"/><p className="font-heading text-xl font-semibold">{payroll.filter(p => p.status === "pending").length}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Payroll</p></div>
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Calendar className="w-4 h-4 text-[#D4A373] mb-1"/><p className="font-heading text-xl font-semibold">{leaves.filter(l => l.status === "pending").length}</p><p className="text-[10px] text-[#59615D] uppercase">Leave Requests</p></div>
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><X className="w-4 h-4 text-[#B75D69] mb-1"/><p className="font-heading text-xl font-semibold">{complaints.filter(c => c.status !== "resolved").length}</p><p className="text-[10px] text-[#59615D] uppercase">Complaints</p></div>
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><CreditCard className="w-4 h-4 text-[#6B8E6B] mb-1"/><p className="font-heading text-xl font-semibold">Rs.{advances.filter(a=>a.status==="active"&&!a.deducted_in_payroll).reduce((s,a)=>s+a.amount,0)}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Advances</p></div>
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Phone className="w-4 h-4 text-[#6B8E6B] mb-1"/><p className="font-heading text-xl font-semibold">{todayCallLogs.length}</p><p className="text-[10px] text-[#59615D] uppercase">Calls Today</p></div>
+        </div>
+
+        {/* Month/Year Filter */}
+        <div className="flex gap-2 mb-4 flex-wrap items-center">
+          <span className="text-xs text-[#59615D] font-medium">Filter:</span>
+          <div className="flex gap-1 flex-wrap">{MONTHS.map(m=>(
+            <button key={m.v} onClick={()=>setPayrollMonth(m.v)} className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${payrollMonth===m.v?"bg-[#3B5249] text-white":"bg-white border border-[#E5E3DB] text-[#59615D] hover:bg-[#F9F8F6]"}`}>{m.l}</button>
+          ))}
+            <button onClick={()=>setPayrollMonth("all")} className={`px-2.5 py-1 rounded-full text-[10px] font-medium ${payrollMonth==="all"?"bg-[#3B5249] text-white":"bg-white border border-[#E5E3DB] text-[#59615D]"}`}>All</button>
+          </div>
+          <Select value={payrollYear} onValueChange={setPayrollYear}><SelectTrigger className="w-20 rounded-full text-xs h-7"><SelectValue/></SelectTrigger><SelectContent>{["2025","2026","2027"].map(y=><SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent></Select>
         </div>
 
         <Tabs defaultValue="employees" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"complaints",l:"Complaints"},{v:"monitoring",l:"Activity Monitor"}].map(t => (
+            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"complaints",l:"Complaints"},{v:"communication",l:"Communication"},{v:"monitoring",l:"Activity"}].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`hr-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -107,38 +182,55 @@ export default function HRManagerDashboard() {
                 <div key={e.id} className="border border-[#E5E3DB] rounded-xl p-3" data-testid={`emp-${e.id}`}>
                   <div className="flex justify-between items-start">
                     <div><p className="font-heading font-medium text-sm">{e.name}</p><p className="text-xs text-[#59615D]">{e.email}</p></div>
-                    <Badge variant="outline" className="text-[9px] capitalize">{e.role?.replace(/_/g, " ")}</Badge>
-                  </div>
-                  {e.language && <Badge className="bg-[#F9F8F6] text-[#2C3531] text-[9px] mt-1">{e.language}</Badge>}
-                  {e.district && <p className="text-[10px] text-[#A66E4E] mt-0.5">{e.area ? `${e.area}, ` : ""}{e.district}</p>}
-                  {e.latest_payroll ? (
-                    <div className="bg-[#F9F8F6] rounded-lg p-2 mt-2 text-xs">
-                      <p>Last Salary: <b>Rs.{e.latest_payroll.net_salary}</b> ({e.latest_payroll.month}/{e.latest_payroll.year})</p>
-                      <Badge className={`text-[8px] ${e.latest_payroll.status === "processed" ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>{e.latest_payroll.status}</Badge>
+                    <div className="flex gap-1 items-center">
+                      <Badge variant="outline" className="text-[9px] capitalize">{e.role?.replace(/_/g, " ")}</Badge>
+                      <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={()=>{setSelectedEmp(e);setSalaryForm({salary:e.salary||0,incentive:e.incentive||0});setShowEditSalary(true);}} data-testid={`edit-salary-${e.id}`}><IndianRupee className="w-3 h-3 text-[#A66E4E]"/></Button>
                     </div>
-                  ) : <p className="text-[10px] text-[#59615D] mt-2">No payroll record</p>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-2 text-center">
+                    <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Salary</p><p className="font-semibold text-xs">Rs.{e.salary||0}</p></div>
+                    <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Incentive</p><p className="font-semibold text-xs">Rs.{e.incentive||0}</p></div>
+                  </div>
+                  {e.district && <p className="text-[10px] text-[#A66E4E] mt-1">{e.area ? `${e.area}, ` : ""}{e.district}</p>}
                 </div>
               ))}
             </div>
           </div></TabsContent>
 
-          {/* PAYROLL with monthly filter */}
+          {/* PAYROLL */}
           <TabsContent value="payroll"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+            <div className="flex justify-between items-center mb-4">
               <h3 className="font-heading text-lg font-medium">Payroll ({filteredPayroll.length} records)</h3>
-              <div className="flex gap-2 flex-wrap">
-                <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCreatePayroll(true)} data-testid="create-payroll-btn"><Plus className="w-3 h-3 mr-1"/>Create Payroll</Button>
-                <Select value={payrollMonth || "all"} onValueChange={v=>setPayrollMonth(v==="all"?"":v)}><SelectTrigger className="w-28 rounded-xl text-xs h-8"><SelectValue placeholder="Month"/></SelectTrigger><SelectContent>{["all","1","2","3","4","5","6","7","8","9","10","11","12"].map(m => <SelectItem key={m} value={m}>{m === "all" ? "All" : `Month ${m}`}</SelectItem>)}</SelectContent></Select>
-                <Select value={payrollYear || "all"} onValueChange={v=>setPayrollYear(v==="all"?"":v)}><SelectTrigger className="w-24 rounded-xl text-xs h-8"><SelectValue placeholder="Year"/></SelectTrigger><SelectContent>{["all","2025","2026","2027"].map(y => <SelectItem key={y} value={y}>{y === "all" ? "All" : y}</SelectItem>)}</SelectContent></Select>
-              </div>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setPayrollForm({user_id:"",user_name:"",user_role:"",month:payrollMonth!=="all"?payrollMonth:"",year:payrollYear,basic_salary:0,incentive:0,bonus:0,deductions:0,advance_deductions:0,commission:0,working_days:0,total_working_days:30});setShowCreatePayroll(true);}} data-testid="create-payroll-btn"><Plus className="w-3 h-3 mr-1"/>Create Payroll</Button>
             </div>
-            {filteredPayroll.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No payroll records for this period</p> :
-            <><div className="bg-[#F9F8F6] rounded-xl p-3 mb-3 text-center"><p className="text-xs text-[#59615D]">Total Salary (filtered)</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{filteredPayroll.reduce((s,p)=>s+p.net_salary,0)}</p></div>
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Period","Days","Basic","Bonus","Ded.","Comm.","Net Salary","Status","Action"].map(h => <th key={h} className="text-left p-2 text-[10px] uppercase text-[#59615D] whitespace-nowrap">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E5E3DB]">{filteredPayroll.map(p => (<tr key={p.id}><td className="p-2 text-sm">{p.user_name}</td><td className="p-2"><Badge variant="outline" className="text-[9px] capitalize">{p.user_role?.replace(/_/g," ")}</Badge></td><td className="p-2 text-xs">{p.month}/{p.year}</td><td className="p-2 text-xs">{p.working_days||"-"}/{p.total_working_days||30}</td><td className="p-2">Rs.{p.basic_salary}</td><td className="p-2 text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-2 text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-2">Rs.{p.commission}</td><td className="p-2 font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-2"><Badge className={`text-[9px] ${p.status === "processed" ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-2">{p.status === "pending" && <Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-6" onClick={() => processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table></div></>}
+            {filteredPayroll.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No payroll records</p> :
+            <><div className="bg-[#F9F8F6] rounded-xl p-3 mb-3 text-center"><p className="text-xs text-[#59615D]">Total Salary</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{filteredPayroll.reduce((s,p)=>s+(p.net_salary||0),0)}</p></div>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Period","Days","Basic","Incentive","Bonus","Ded.","Adv.Ded","Comm.","Net","Status",""].map(h => <th key={h} className="text-left p-2 text-[9px] uppercase text-[#59615D] whitespace-nowrap">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E5E3DB]">{filteredPayroll.map(p => (<tr key={p.id}><td className="p-2 text-xs">{p.user_name}</td><td className="p-2"><Badge variant="outline" className="text-[8px] capitalize">{p.user_role?.replace(/_/g," ")}</Badge></td><td className="p-2 text-xs">{p.month}/{p.year}</td><td className="p-2 text-xs">{p.working_days||"-"}/{p.total_working_days||30}</td><td className="p-2 text-xs">Rs.{p.basic_salary}</td><td className="p-2 text-xs text-[#3B5249]">Rs.{p.incentive||0}</td><td className="p-2 text-xs text-[#6B8E6B]">+Rs.{p.bonus}</td><td className="p-2 text-xs text-[#B75D69]">-Rs.{p.deductions}</td><td className="p-2 text-xs text-[#B75D69]">-Rs.{p.advance_deductions||0}</td><td className="p-2 text-xs">Rs.{p.commission}</td><td className="p-2 text-xs font-semibold text-[#3B5249]">Rs.{p.net_salary}</td><td className="p-2"><Badge className={`text-[8px] ${p.status === "processed" ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>{p.status}</Badge></td><td className="p-2">{p.status === "pending" && <Button size="sm" className="rounded-full text-[10px] bg-[#6B8E6B] text-white h-6" onClick={() => processPayroll(p.id)}>Process</Button>}</td></tr>))}</tbody></table></div></>}
           </div></TabsContent>
 
-          {/* LEAVES */}
+          {/* ADVANCES */}
+          <TabsContent value="advances"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Advance Payments ({filteredAdvances.length})</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowAdvance(true)} data-testid="add-advance-btn"><Plus className="w-3 h-3 mr-1"/>Record Advance</Button>
+            </div>
+            <div className="bg-[#F9F8F6] rounded-xl p-3 mb-3 grid grid-cols-2 gap-3 text-center">
+              <div><p className="text-[10px] text-[#59615D] uppercase">Total Advanced</p><p className="font-heading text-lg font-bold text-[#B75D69]">Rs.{filteredAdvances.reduce((s,a)=>s+a.amount,0)}</p></div>
+              <div><p className="text-[10px] text-[#59615D] uppercase">Pending Deduction</p><p className="font-heading text-lg font-bold text-[#D4A373]">Rs.{filteredAdvances.filter(a=>!a.deducted_in_payroll).reduce((s,a)=>s+a.amount,0)}</p></div>
+            </div>
+            {filteredAdvances.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No advances</p> :
+            <div className="space-y-2">{filteredAdvances.map(a=>(
+              <div key={a.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between items-center">
+                <div><p className="font-medium text-sm">{a.user_name} <Badge variant="outline" className="text-[8px] capitalize">{a.type}</Badge></p><p className="text-xs text-[#59615D]">{a.reason} | {a.created_at?.slice(0,10)}</p></div>
+                <div className="flex items-center gap-2">
+                  <p className="font-heading font-semibold text-[#B75D69]">Rs.{a.amount}</p>
+                  <Badge className={`text-[8px] ${a.deducted_in_payroll?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{a.deducted_in_payroll?"Deducted":"Pending"}</Badge>
+                  {!a.deducted_in_payroll && <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400" onClick={async()=>{try{await axios.delete(`${API}/advances/${a.id}`);toast.success("Removed");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}}><X className="w-3 h-3"/></Button>}
+                </div>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
 
           {/* COMMISSIONS */}
           <TabsContent value="commissions"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
@@ -147,11 +239,12 @@ export default function HRManagerDashboard() {
             <div className="space-y-2">{commSummary.agents?.map(a=>(
               <div key={a.user_id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between items-center">
                 <div><p className="font-heading font-medium text-sm">{a.user_name}</p><Badge variant="outline" className="text-[9px] capitalize">{a.user_role?.replace(/_/g," ")}</Badge></div>
-                <div className="text-right"><p className="font-heading font-semibold text-[#3B5249]">Total: Rs.{a.total}</p><p className="text-[10px]">Week: Rs.{a.weekly} | Month: Rs.{a.monthly}</p><p className="text-[10px]"><span className="text-[#D4A373]">Pending: Rs.{a.pending}</span> | <span className="text-[#6B8E6B]">Paid: Rs.{a.paid}</span></p></div>
+                <div className="text-right"><p className="font-heading font-semibold text-[#3B5249]">Total: Rs.{a.total}</p><p className="text-[10px]">Week: Rs.{a.weekly} | Month: Rs.{a.monthly}</p></div>
               </div>
             ))}</div>}
           </div></TabsContent>
 
+          {/* LEAVES */}
           <TabsContent value="leaves"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">Leave Requests</h3>
             {leaves.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No leave requests</p> :
@@ -179,20 +272,39 @@ export default function HRManagerDashboard() {
             ))}</div>}
           </div></TabsContent>
 
-          {/* ACTIVITY MONITOR — In-house telecaller monitoring */}
+          {/* COMMUNICATION */}
+          <TabsContent value="communication"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Communication</h3>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={()=>setShowBulkEmail(true)} data-testid="bulk-email-btn"><Send className="w-3 h-3 mr-1"/>Bulk Email</Button>
+                <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setEmailForm({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",salary:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:""});setShowEmail(true);}} data-testid="send-email-btn"><Mail className="w-3 h-3 mr-1"/>Send Email</Button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+              {[{t:"welcome",l:"Welcome Letter",i:FileText,c:"#3B5249"},{t:"increment",l:"Increment Letter",i:IndianRupee,c:"#6B8E6B"},{t:"warning",l:"Warning",i:AlertTriangle,c:"#D4A373"},{t:"termination",l:"Termination",i:X,c:"#B75D69"}].map(tp=>(
+                <button key={tp.t} onClick={()=>{setEmailForm(f=>({...f,template:tp.t}));setShowEmail(true);}} className="bg-[#F9F8F6] rounded-xl p-3 text-center hover:shadow-md transition-all border border-transparent hover:border-[#E5E3DB]" data-testid={`template-${tp.t}`}>
+                  <tp.i className="w-5 h-5 mx-auto mb-1" style={{color:tp.c}}/><p className="text-[10px] font-medium">{tp.l}</p>
+                </button>
+              ))}
+            </div>
+            {communications.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No communications sent</p> :
+            <div className="space-y-2">{communications.slice(0,20).map(c=>(
+              <div key={c.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
+                <div><Badge variant="outline" className="text-[8px] capitalize mr-1">{c.template}</Badge><span className="text-xs font-medium">{c.emp_name}</span><p className="text-[10px] text-[#59615D]">{c.to_email} | {c.created_at?.slice(0,10)}</p></div>
+                <Badge className={`text-[8px] ${c.status==="sent"?"bg-green-100 text-green-800":"bg-red-100 text-red-800"}`}>{c.status}</Badge>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
+
+          {/* ACTIVITY MONITOR */}
           <TabsContent value="monitoring"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">In-House Telecaller Activity (Today)</h3>
             <div className="space-y-4">
-              {/* Group by user */}
               {(() => {
                 const byUser = {};
-                todayCallLogs.forEach(c => {
-                  if (!byUser[c.user_id]) byUser[c.user_id] = { name: c.user_name, calls: [], goal: null };
-                  byUser[c.user_id].calls.push(c);
-                });
-                dailyGoals.filter(g => g.date === today).forEach(g => {
-                  if (byUser[g.user_id]) byUser[g.user_id].goal = g;
-                });
+                todayCallLogs.forEach(c => { if (!byUser[c.user_id]) byUser[c.user_id] = { name: c.user_name, calls: [], goal: null }; byUser[c.user_id].calls.push(c); });
+                dailyGoals.filter(g => g.date === today).forEach(g => { if (byUser[g.user_id]) byUser[g.user_id].goal = g; });
                 const entries = Object.entries(byUser);
                 if (entries.length === 0) return <p className="text-center py-6 text-[#59615D] text-sm">No activity today</p>;
                 return entries.map(([uid, data]) => (
@@ -205,14 +317,6 @@ export default function HRManagerDashboard() {
                       </div>
                     </div>
                     {data.goal && <div className="mb-2"><div className="w-full bg-[#E5E3DB] rounded-full h-1.5"><div className="bg-[#3B5249] h-1.5 rounded-full" style={{ width: `${Math.min(100, (data.calls.length / data.goal.target_calls) * 100)}%` }}/></div></div>}
-                    <div className="flex flex-wrap gap-1">
-                      {(() => { const types = {}; data.calls.forEach(c => { types[c.call_type] = (types[c.call_type] || 0) + 1; });
-                        return Object.entries(types).map(([t, c]) => <Badge key={t} variant="outline" className="text-[9px] capitalize">{t.replace(/_/g, " ")}: {c}</Badge>);
-                      })()}
-                    </div>
-                    <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">{data.calls.slice(0, 5).map(c => (
-                      <p key={c.id} className="text-[10px] text-[#59615D]">{c.created_at?.slice(11, 16)} - {c.contact_name} ({c.call_type?.replace(/_/g, " ")})</p>
-                    ))}{data.calls.length > 5 && <p className="text-[10px] text-[#A66E4E]">+{data.calls.length - 5} more</p>}</div>
                   </div>
                 ));
               })()}
@@ -222,17 +326,68 @@ export default function HRManagerDashboard() {
       </div>
 
       {/* CREATE PAYROLL DIALOG */}
-      <Dialog open={showCreatePayroll} onOpenChange={setShowCreatePayroll}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Create Payroll Record</DialogTitle></DialogHeader>
+      <Dialog open={showCreatePayroll} onOpenChange={setShowCreatePayroll}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Create Payroll</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label className="text-xs font-medium">Select Employee</Label><Select value={payrollForm.user_id} onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);setPayrollForm(f=>({...f,user_id:v,user_name:u?.name||"",user_role:u?.role||"",basic_salary:u?.salary||0}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Choose employee"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.role?.replace(/_/g," ")})</SelectItem>)}</SelectContent></Select></div>
-          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs font-medium">Month (1-12)</Label><Input value={payrollForm.month} onChange={e=>setPayrollForm(f=>({...f,month:e.target.value}))} placeholder="e.g. 4" className="rounded-xl"/></div><div><Label className="text-xs font-medium">Year</Label><Input value={payrollForm.year} onChange={e=>setPayrollForm(f=>({...f,year:e.target.value}))} placeholder="2026" className="rounded-xl"/></div></div>
-          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs font-medium">Working Days</Label><Input type="number" value={payrollForm.working_days} onChange={e=>setPayrollForm(f=>({...f,working_days:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs font-medium">Total Days</Label><Input type="number" value={payrollForm.total_working_days} onChange={e=>setPayrollForm(f=>({...f,total_working_days:e.target.value}))} className="rounded-xl"/></div></div>
-          <div><Label className="text-xs font-medium">Basic Salary (Rs.)</Label><Input type="number" value={payrollForm.basic_salary} onChange={e=>setPayrollForm(f=>({...f,basic_salary:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs font-medium">Bonus (Rs.)</Label><Input type="number" value={payrollForm.bonus} onChange={e=>setPayrollForm(f=>({...f,bonus:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs font-medium">Deductions (Rs.)</Label><Input type="number" value={payrollForm.deductions} onChange={e=>setPayrollForm(f=>({...f,deductions:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs font-medium">Commission (Rs.)</Label><Input type="number" value={payrollForm.commission} onChange={e=>setPayrollForm(f=>({...f,commission:e.target.value}))} className="rounded-xl"/></div>
-          <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Net Salary</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{Number(payrollForm.basic_salary)+Number(payrollForm.bonus)+Number(payrollForm.commission)-Number(payrollForm.deductions)}</p></div>
-          <Button onClick={handleCreatePayroll} className="w-full rounded-full bg-[#3B5249] text-white">Create Payroll (→ Finance Approval)</Button>
+          <div><Label className="text-xs font-medium">Employee</Label><Select value={payrollForm.user_id} onValueChange={selectEmpForPayroll}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Choose employee"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.role?.replace(/_/g," ")}) - Rs.{u.salary||0}/mo</SelectItem>)}</SelectContent></Select></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Month</Label><Input value={payrollForm.month} onChange={e=>setPayrollForm(f=>({...f,month:e.target.value}))} placeholder="e.g. 4" className="rounded-xl"/></div><div><Label className="text-xs">Year</Label><Input value={payrollForm.year} onChange={e=>setPayrollForm(f=>({...f,year:e.target.value}))} className="rounded-xl"/></div></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Working Days</Label><Input type="number" value={payrollForm.working_days} onChange={e=>setPayrollForm(f=>({...f,working_days:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Total Days</Label><Input type="number" value={payrollForm.total_working_days} onChange={e=>setPayrollForm(f=>({...f,total_working_days:e.target.value}))} className="rounded-xl"/></div></div>
+          <div><Label className="text-xs">Basic Salary</Label><Input type="number" value={payrollForm.basic_salary} onChange={e=>setPayrollForm(f=>({...f,basic_salary:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Incentive</Label><Input type="number" value={payrollForm.incentive} onChange={e=>setPayrollForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Bonus</Label><Input type="number" value={payrollForm.bonus} onChange={e=>setPayrollForm(f=>({...f,bonus:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Deductions</Label><Input type="number" value={payrollForm.deductions} onChange={e=>setPayrollForm(f=>({...f,deductions:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Advance Deductions</Label><Input type="number" value={payrollForm.advance_deductions} onChange={e=>setPayrollForm(f=>({...f,advance_deductions:e.target.value}))} className="rounded-xl" /><p className="text-[10px] text-[#A66E4E] mt-0.5">Auto-filled from pending advances</p></div>
+          <div><Label className="text-xs">Commission</Label><Input type="number" value={payrollForm.commission} onChange={e=>setPayrollForm(f=>({...f,commission:e.target.value}))} className="rounded-xl"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-xs text-[#59615D]">Net Salary</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{Number(payrollForm.basic_salary)+Number(payrollForm.incentive)+Number(payrollForm.bonus)+Number(payrollForm.commission)-Number(payrollForm.deductions)-Number(payrollForm.advance_deductions)}</p></div>
+          <Button onClick={handleCreatePayroll} className="w-full rounded-full bg-[#3B5249] text-white">Create Payroll</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* ADVANCE DIALOG */}
+      <Dialog open={showAdvance} onOpenChange={setShowAdvance}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Record Advance</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Employee</Label><Select value={advForm.user_id} onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);setAdvForm(f=>({...f,user_id:v,user_name:u?.name||"",user_role:u?.role||""}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs">Type</Label><Select value={advForm.type} onValueChange={v=>setAdvForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="advance">Advance</SelectItem><SelectItem value="emergency">Emergency Fund</SelectItem><SelectItem value="custom">Custom</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs">Amount</Label><Input type="number" value={advForm.amount} onChange={e=>setAdvForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Method</Label><Select value={advForm.method} onValueChange={v=>setAdvForm(f=>({...f,method:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs">Reason</Label><Input value={advForm.reason} onChange={e=>setAdvForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>
+          <Button onClick={handleAdvance} className="w-full rounded-full bg-[#3B5249] text-white">Record Advance</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* SEND EMAIL DIALOG */}
+      <Dialog open={showEmail} onOpenChange={setShowEmail}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Send Email</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Template</Label><Select value={emailForm.template} onValueChange={v=>setEmailForm(f=>({...f,template:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="welcome">Welcome Letter</SelectItem><SelectItem value="increment">Increment Letter</SelectItem><SelectItem value="warning">Warning</SelectItem><SelectItem value="termination">Termination</SelectItem><SelectItem value="custom">Custom</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs">Employee</Label><Select onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);if(u)setEmailForm(f=>({...f,to_email:u.email||"",emp_name:u.name||"",salary:u.salary||0,old_salary:u.salary||0}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select employee"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.email})</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs">To Email</Label><Input value={emailForm.to_email} onChange={e=>setEmailForm(f=>({...f,to_email:e.target.value}))} className="rounded-xl"/></div>
+          {emailForm.template==="welcome"&&<><div><Label className="text-xs">Position</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Salary</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Joining Date</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div></>}
+          {emailForm.template==="increment"&&<><div><Label className="text-xs">Old Salary</Label><Input type="number" value={emailForm.old_salary} onChange={e=>setEmailForm(f=>({...f,old_salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">New Salary</Label><Input type="number" value={emailForm.new_salary} onChange={e=>setEmailForm(f=>({...f,new_salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div></>}
+          {(emailForm.template==="warning"||emailForm.template==="termination")&&<><div><Label className="text-xs">Reason</Label><Input value={emailForm.reason} onChange={e=>setEmailForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>{emailForm.template==="warning"&&<div><Label className="text-xs">Details</Label><Textarea value={emailForm.details} onChange={e=>setEmailForm(f=>({...f,details:e.target.value}))} className="rounded-xl"/></div>}{emailForm.template==="termination"&&<div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>}</>}
+          {emailForm.template==="custom"&&<><div><Label className="text-xs">Subject</Label><Input value={emailForm.subject} onChange={e=>setEmailForm(f=>({...f,subject:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Message</Label><Textarea value={emailForm.message} onChange={e=>setEmailForm(f=>({...f,message:e.target.value}))} className="rounded-xl min-h-[100px]"/></div></>}
+          <Button onClick={handleSendEmail} className="w-full rounded-full bg-[#3B5249] text-white"><Mail className="w-4 h-4 mr-1"/>Send Email</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* BULK EMAIL DIALOG */}
+      <Dialog open={showBulkEmail} onOpenChange={setShowBulkEmail}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Bulk Email</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Subject</Label><Input value={bulkForm.subject} onChange={e=>setBulkForm(f=>({...f,subject:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Message</Label><Textarea value={bulkForm.message} onChange={e=>setBulkForm(f=>({...f,message:e.target.value}))} className="rounded-xl min-h-[80px]"/></div>
+          <div><Label className="text-xs">Select Employees ({bulkForm.selected.length})</Label>
+            <div className="max-h-40 overflow-y-auto space-y-1 border border-[#E5E3DB] rounded-xl p-2">{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=="admin").map(u=>(
+              <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer hover:bg-[#F9F8F6] p-1 rounded"><input type="checkbox" checked={bulkForm.selected.includes(u.id)} onChange={e=>{if(e.target.checked)setBulkForm(f=>({...f,selected:[...f.selected,u.id]}));else setBulkForm(f=>({...f,selected:f.selected.filter(x=>x!==u.id)}));}}/>{u.name} <span className="text-[#59615D]">({u.email})</span></label>
+            ))}</div>
+          </div>
+          <Button onClick={handleBulkEmail} className="w-full rounded-full bg-[#3B5249] text-white"><Send className="w-4 h-4 mr-1"/>Send to {bulkForm.selected.length} employees</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* EDIT SALARY DIALOG */}
+      <Dialog open={showEditSalary} onOpenChange={setShowEditSalary}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Edit Salary - {selectedEmp?.name}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Monthly Salary (Rs.)</Label><Input type="number" value={salaryForm.salary} onChange={e=>setSalaryForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Monthly Incentive (Rs.)</Label><Input type="number" value={salaryForm.incentive} onChange={e=>setSalaryForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+          <Button onClick={handleEditSalary} className="w-full rounded-full bg-[#3B5249] text-white">Update Salary</Button>
         </div>
       </DialogContent></Dialog>
     </div>

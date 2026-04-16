@@ -1,0 +1,87 @@
+{
+  "summary": "Iteration 6 testing complete - All 14 features verified: P&L System (Admin/Finance), Revenue Entries, Salary/Incentive on employees, Enhanced Payroll with advance deductions, Advance Payment System, HR Communication (4 email templates + bulk email), Month-wise filters, Hard Reset with 48hr delay and new password AMVPA2478F@123",
+  
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/commissions/summary", "issue": "HR Manager was not in allowed roles - FIXED by adding hr_manager to role check"}
+    ]
+  },
+  
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  
+  "passed_tests": [
+    "Backend: Admin login (admin@celestaglow.com/admin123)",
+    "Backend: Finance Manager login (finance@celestaglow.com/fin123)",
+    "Backend: HR Manager login (hrmanager@celestaglow.com/hr123)",
+    "Backend: GET /api/pnl?month=4&year=2026 returns proper P&L structure with revenue, deductions, expenses, net_profit",
+    "Backend: Finance Manager can access P&L endpoint",
+    "Backend: POST /api/revenue-entries creates entry with correct net_received calculation (sale - fees - shipping - settlement)",
+    "Backend: GET /api/revenue-entries returns all entries",
+    "Backend: POST /api/advances creates advance and debits from finance",
+    "Backend: GET /api/advances returns all advances",
+    "Backend: GET /api/advances/user/{uid} returns user-specific advances with total_pending",
+    "Backend: HR employees endpoint returns employees with salary/incentive fields",
+    "Backend: HR communications endpoint works",
+    "Backend: HR send-email endpoint exists (SMTP may not be configured)",
+    "Backend: HR bulk-email endpoint exists",
+    "Backend: Payroll creation with salary+incentive+advance_deductions calculates net_salary correctly",
+    "Backend: All users endpoint returns users with salary/incentive",
+    "Backend: Hard reset status endpoint works",
+    "Backend: Hard reset rejects wrong password (403)",
+    "Backend: Hard reset with AMVPA2478F@123 schedules 48hr reset",
+    "Backend: HR Dashboard 8 tabs - all endpoints work (employees, payroll, advances, commissions, leaves, complaints, communication, activity)",
+    "Frontend: Admin P&L tab shows Revenue/Gross Profit/Net Profit cards",
+    "Frontend: Admin P&L tab shows Revenue vs Expenses breakdown",
+    "Frontend: Admin Add Revenue button opens dialog",
+    "Frontend: Finance Manager P&L tab shows data",
+    "Frontend: HR Dashboard loads with all 8 tabs (Employees, Payroll, Advances, Commissions, Leaves, Complaints, Communication, Activity)",
+    "Frontend: Employee cards show Salary and Incentive (Rs.25000/5000 for SM, Rs.15000/2000 for TC, Rs.12000/1500 for Agent)",
+    "Frontend: Edit salary button (₹ icon) on employee cards opens dialog",
+    "Frontend: HR Communication tab has 4 template buttons (Welcome/Increment/Warning/Termination)",
+    "Frontend: HR Communication tab has Send Email and Bulk Email buttons",
+    "Frontend: HR Advances tab has Record Advance button",
+    "Frontend: HR Payroll Create dialog shows salary+incentive auto-filled + advance deduction field",
+    "Frontend: Admin Create User dialog has Salary and Incentive fields",
+    "Frontend: Month-wise filter pills (Jan-Dec) visible on HR dashboard"
+  ],
+  
+  "test_report_links": [
+    "/app/backend/tests/test_iteration6_features.py",
+    "/app/test_reports/pytest/iteration6_results.xml"
+  ],
+  
+  "action_items": [],
+  
+  "critical_code_review_comments": [
+    "Fixed: Added hr_manager to allowed roles for /api/commissions/summary endpoint in server.py line 1798"
+  ],
+  
+  "updated_files": [
+    "/app/backend/server.py",
+    "/app/backend/tests/test_iteration6_features.py"
+  ],
+  
+  "success_rate": {
+    "backend": "100% (29/29 tests passed)",
+    "frontend": "100% (all features verified via Playwright)"
+  },
+  
+  "test_credentials": {
+    "admin": "admin@celestaglow.com / admin123",
+    "finance": "finance@celestaglow.com / fin123",
+    "hr": "hrmanager@celestaglow.com / hr123"
+  },
+  
+  "seed_data_creation": "None - used existing seed data. Sample Amazon revenue entry (AMZ-TEST1, Rs.5000 sale → Rs.4050 net) already exists from previous testing.",
+  
+  "retest_needed": false,
+  
+  "should_main_agent_self_test": false,
+  
+  "context_for_next_testing_agent": "All 14 features from iteration 6 verified: (1) P&L System works on Admin and Finance dashboards with Revenue/Gross Profit/Net Profit cards and breakdown, (2) Revenue entries CRUD works with net_received calculation, (3) Salary/Incentive visible on HR employee cards (SM: Rs.25000/5000, TC: Rs.15000/2000, Agent: Rs.12000/1500), (4) Edit salary dialog works from ₹ icon, (5) Enhanced payroll with incentive+advance_deductions, (6) Advance payment system with Record Advance button, (7) HR Communication tab has 4 email templates + Send/Bulk Email buttons, (8) Month-wise filter pills on HR dashboard, (9) Hard reset uses password AMVPA2478F@123 with 48hr delay. Delete operations still use old password XYCDF6F@123. Fixed: Added hr_manager to commissions/summary endpoint allowed roles."
+}

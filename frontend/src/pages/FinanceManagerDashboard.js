@@ -39,6 +39,10 @@ export default function FinanceManagerDashboard() {
   const [showProof, setShowProof] = useState(false);
   const [proofPath, setProofPath] = useState("");
   const [monthlyStats, setMonthlyStats] = useState([]);
+  const [pnl, setPnl] = useState(null);
+  const [revEntries, setRevEntries] = useState([]);
+  const [showRevEntry, setShowRevEntry] = useState(false);
+  const [revForm, setRevForm] = useState({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});
 
   const fetchData = useCallback(async () => {
     try {
@@ -50,7 +54,11 @@ export default function FinanceManagerDashboard() {
       try { const [fb, fl] = await Promise.all([axios.get(`${API}/finance/balance`), axios.get(`${API}/finance/ledger`)]);
         setFinBalance(fb.data.balance); setFinLedger(fl.data.transactions);
         try { const [fr, ch, cs, au, ms] = await Promise.all([axios.get(`${API}/fund-requests`), axios.get(`${API}/finance/cash-holders`), axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[],total_weekly:0,total_monthly:0,total_today:0}})), axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}})), axios.get(`${API}/finance/monthly-stats`).catch(()=>({data:{monthly_stats:[]}}))]);
-          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); setCommSummary(cs.data); setAllUsers(au.data.users||[]); setMonthlyStats(ms.data.monthly_stats||[]); } catch {}
+          setFundRequests(fr.data.fund_requests); setCashHolders(ch.data.holders); setCommSummary(cs.data); setAllUsers(au.data.users||[]); setMonthlyStats(ms.data.monthly_stats||[]);
+          try { const [p, re] = await Promise.all([axios.get(`${API}/pnl?month=${(new Date().getMonth()+1)}&year=${new Date().getFullYear()}`).catch(()=>({data:null})), axios.get(`${API}/revenue-entries`).catch(()=>({data:{entries:[]}}))]);
+            setPnl(p.data); setRevEntries(re.data.entries||[]);
+          } catch {}
+        } catch {}
       } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -106,13 +114,32 @@ export default function FinanceManagerDashboard() {
         )}
         <Tabs defaultValue="expenses" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
-            {[{v:"expenses",l:"Expenses"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
+            {[{v:"expenses",l:"Expenses"},{v:"pnl",l:"P&L"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
           <TabsContent value="expenses" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] overflow-x-auto"><div className="p-5 border-b border-[#E5E3DB] flex justify-between"><h3 className="font-heading text-lg font-medium">Expenses ({expenses.filter(e=>e.status==="pending").length} pending)</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowAddExpense(true)}><Plus className="w-3 h-3 mr-1"/>Add Expense</Button></div>
             <table className="w-full"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Title","Category","Amount","By","Proof","Debited From","Status","Action"].map(h=><th key={h} className="text-left p-3 text-[10px] uppercase text-[#59615D]">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#E5E3DB]">{expenses.map(e=>(<tr key={e.id}><td className="p-3 text-xs">{e.created_at?.slice(0,10)}</td><td className="p-3 text-sm font-medium">{e.title}</td><td className="p-3"><Badge variant="outline" className="text-[9px]">{e.category}</Badge></td><td className="p-3 font-semibold">Rs.{e.amount}</td><td className="p-3 text-xs">{e.created_by_name}</td><td className="p-3">{e.proof_path?<Button size="sm" variant="ghost" className="text-xs text-[#3B5249] h-7" onClick={()=>{setProofPath(e.proof_path);setShowProof(true);}}><Image className="w-3 h-3 mr-1"/>View</Button>:<span className="text-xs text-[#59615D]">-</span>}</td><td className="p-3"><Badge variant="outline" className="text-[9px] capitalize">{e.debit_from||"-"}</Badge></td><td className="p-3"><Badge className={`text-[9px] ${e.status==="approved"?"bg-green-100 text-green-800":"bg-yellow-100 text-yellow-800"}`}>{e.status}</Badge></td><td className="p-3">{e.status==="pending"&&<div className="flex gap-1"><Select onValueChange={(v)=>approveExpense(e.id,"approved",v)}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue placeholder="Approve"/></SelectTrigger><SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent></Select><Button size="sm" variant="outline" className="rounded-full text-xs h-6" onClick={()=>approveExpense(e.id,"rejected","bank")}><X className="w-3 h-3"/></Button></div>}</td></tr>))}</tbody></table>
+          </div></TabsContent>
+
+          {/* P&L TAB */}
+          <TabsContent value="pnl" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-heading text-lg font-medium">Profit & Loss</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setRevForm({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});setShowRevEntry(true);}}><Plus className="w-3 h-3 mr-1"/>Add Revenue</Button>
+            </div>
+            {pnl ? (<>
+              <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Revenue</p><p className="font-heading text-lg font-bold text-[#3B5249]">Rs.{pnl.revenue?.total||0}</p></div>
+                <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">Gross Profit</p><p className="font-heading text-lg font-bold text-[#6B8E6B]">Rs.{pnl.gross_profit||0}</p></div>
+                <div className={`rounded-xl p-3 text-center ${(pnl.net_profit||0)>=0?"bg-[#6B8E6B]":"bg-[#B75D69]"}`}><p className="text-[10px] text-white/80 uppercase">Net Profit</p><p className="font-heading text-lg font-bold text-white">Rs.{pnl.net_profit||0}</p></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="border border-[#E5E3DB] rounded-xl p-3"><h4 className="font-medium text-[#6B8E6B] mb-1">Revenue</h4><p>CRM: Rs.{pnl.revenue?.crm_orders||0} ({pnl.revenue?.crm_count||0} orders)</p>{Object.entries(pnl.revenue?.external||{}).map(([k,v])=>(<p key={k} className="capitalize">{k}: Rs.{v.net_received||0} ({v.count})</p>))}</div>
+                <div className="border border-[#E5E3DB] rounded-xl p-3"><h4 className="font-medium text-[#B75D69] mb-1">Expenses</h4><p>Salaries: Rs.{pnl.expenses?.salary||0}</p><p>Commissions: Rs.{pnl.expenses?.commissions||0}</p>{Object.entries(pnl.expenses?.by_category||{}).map(([k,v])=>(<p key={k} className="capitalize">{k}: Rs.{v}</p>))}</div>
+              </div>
+            </>) : <p className="text-center py-6 text-[#59615D] text-sm">No data</p>}
           </div></TabsContent>
 
           {/* FUND REQUESTS */}
@@ -215,6 +242,20 @@ export default function FinanceManagerDashboard() {
         <div><Label className="text-xs font-medium">Description</Label><Input value={finTxnForm.description} onChange={e=>setFinTxnForm(f=>({...f,description:e.target.value}))} placeholder="Transaction details" className="rounded-xl"/></div>
         <Button onClick={handleFinTxn} className="w-full rounded-full bg-[#3B5249] text-white">Record</Button>
       </div></DialogContent></Dialog>
+
+      {/* REVENUE ENTRY DIALOG */}
+      <Dialog open={showRevEntry} onOpenChange={setShowRevEntry}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Revenue Entry</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Platform</Label><Select value={revForm.platform} onValueChange={v=>setRevForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="amazon">Amazon</SelectItem><SelectItem value="flipkart">Flipkart</SelectItem><SelectItem value="website">Website</SelectItem><SelectItem value="offline">Offline</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+          <div><Label className="text-xs">Sale Amount</Label><Input type="number" value={revForm.sale_amount} onChange={e=>setRevForm(f=>({...f,sale_amount:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Platform Fee</Label><Input type="number" value={revForm.platform_fee} onChange={e=>setRevForm(f=>({...f,platform_fee:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Shipping Cost</Label><Input type="number" value={revForm.shipping_cost} onChange={e=>setRevForm(f=>({...f,shipping_cost:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Order Ref</Label><Input value={revForm.order_ref} onChange={e=>setRevForm(f=>({...f,order_ref:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Date</Label><Input type="date" value={revForm.date} onChange={e=>setRevForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-2 text-center"><p className="text-xs text-[#59615D]">Net</p><p className="font-heading text-lg font-bold text-[#3B5249]">Rs.{revForm.sale_amount-revForm.platform_fee-revForm.shipping_cost-(revForm.settlement_charge||0)}</p></div>
+          <Button onClick={async()=>{try{await axios.post(`${API}/revenue-entries`,revForm);toast.success("Added!");setShowRevEntry(false);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Add Entry</Button>
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }
