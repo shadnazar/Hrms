@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Users, ShoppingBag, IndianRupee, ClipboardList, BookOpen, Plus, Loader2, PhoneCall, MessageSquare, Package } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 
@@ -70,6 +71,7 @@ export default function SalesManagerDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
+        <RoleGuidelines role="sales_manager" />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
           {[{l:"Orders",v:stats.total_orders||0,i:ShoppingBag},{l:"Pending",v:stats.pending_orders||0,i:ClipboardList},{l:"Telecallers",v:stats.telecaller_count||0,i:Users},{l:"Leads",v:stats.total_leads||0,i:PhoneCall},{l:"Revenue",v:`Rs.${stats.total_revenue||0}`,i:IndianRupee}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3 text-[#3B5249]"/><p className="font-heading text-2xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase">{s.l}</p></div>

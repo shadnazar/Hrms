@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, ShoppingBag, Users, MapPin, IndianRupee, Package, Check, X, Plus, Loader2, UserCheck, ClipboardList, Wallet, Sparkles, Phone } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 
@@ -107,8 +108,9 @@ export default function ManagerDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
+        <RoleGuidelines role="district_manager" />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          {[{l:"Orders",v:stats.total_orders||0,i:ShoppingBag,c:"#3B5249"},{l:"Pending",v:stats.pending_orders||0,i:ClipboardList,c:"#D4A373"},{l:"Agents",v:stats.active_agents||0,i:UserCheck,c:"#6B8E6B"},{l:"Leads",v:stats.total_leads||0,i:Users,c:"#A66E4E"},{l:"Revenue",v:`Rs.${stats.total_revenue||0}`,i:IndianRupee,c:"#3B5249"}].map((s,i)=>(
+          {[{l:"Orders",v:stats.total_orders||0,i:ShoppingBag,c:"#3B5249"},{l:"Pending",v:stats.pending_orders||0,i:ClipboardList,c:"#D4A373"},{l:"Agents",v:stats.active_agents||0,i:UserCheck,c:"#6B8E6B"},{l:"Repeat",v:followUps.total_repeat||0,i:Package,c:"#A66E4E"},{l:"Revenue",v:`Rs.${stats.total_revenue||0}`,i:IndianRupee,c:"#3B5249"}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3" style={{color:s.c}}/><p className="font-heading text-2xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase tracking-wider mt-1">{s.l}</p></div>
           ))}
         </div>

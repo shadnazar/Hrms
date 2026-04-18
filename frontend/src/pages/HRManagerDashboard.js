@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Users, IndianRupee, Check, X, Calendar, Phone, Target, Plus, Mail, Send, FileText, AlertTriangle, CreditCard } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -148,6 +149,7 @@ export default function HRManagerDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <RoleGuidelines role="hr_manager" />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Users className="w-4 h-4 text-[#3B5249] mb-1"/><p className="font-heading text-xl font-semibold">{employees.length}</p><p className="text-[10px] text-[#59615D] uppercase">Employees</p></div>
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><IndianRupee className="w-4 h-4 text-[#A66E4E] mb-1"/><p className="font-heading text-xl font-semibold">{payroll.filter(p => p.status === "pending").length}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Payroll</p></div>

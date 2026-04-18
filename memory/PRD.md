@@ -91,3 +91,4 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 ## Backlog
 - WhatsApp OpenClaw Integration (Future)
 - Backend refactoring (server.py → sub-modules)
+- Content Strategist role rename to "Assistant Social Media Manager"

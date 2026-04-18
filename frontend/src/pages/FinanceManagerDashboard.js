@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3, Image, ExternalLink, Plus } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 const API = "/api";
@@ -83,6 +84,7 @@ export default function FinanceManagerDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
+        <RoleGuidelines role="finance_manager" />
         {/* Balance Cards */}
         <div className="grid grid-cols-3 gap-4 mb-6">
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Cash in Hand</p><p className="font-heading text-2xl font-bold text-[#A66E4E]" data-testid="fin-cash">Rs.{finBalance.cash}</p></div>

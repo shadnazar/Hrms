@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LogOut, Loader2, Video, Link, Film, Upload } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 
@@ -54,6 +55,7 @@ export default function VideographerDashboard() {
           </div>
         </div>
         <div className="px-4 sm:px-6 py-4">
+          <RoleGuidelines role="videographer" />
           <div className="grid grid-cols-2 gap-3 mb-6">
             <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="font-heading text-2xl font-semibold text-[#D4A373]">{pending.length}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Shoots</p></div>
             <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="font-heading text-2xl font-semibold text-[#6B8E6B]">{done.length}</p><p className="text-[10px] text-[#59615D] uppercase">Completed</p></div>

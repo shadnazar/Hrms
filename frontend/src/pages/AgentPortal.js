@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LogOut, ShoppingBag, IndianRupee, MapPin, Plus, X, Loader2, TrendingUp, User, Wallet, ClipboardList, RefreshCw, Package } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 
@@ -79,6 +80,7 @@ export default function AgentPortal() {
           </div>
         </div>
         <div className="px-4 sm:px-6 py-4 sm:py-6">
+          <RoleGuidelines role="agent" />
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 sm:gap-4 mb-6 sm:mb-8">
             <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all" data-testid="stat-total-sales"><IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-[#3B5249] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">Rs.{stats.total_sales||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Sales</p></div>
             <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-3 sm:p-5 hover:shadow-md transition-all" data-testid="stat-commission"><TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-[#6B8E6B] mb-1 sm:mb-2"/><p className="font-heading text-base sm:text-2xl font-semibold">Rs.{stats.total_commission||0}</p><p className="text-[9px] sm:text-xs text-[#59615D] uppercase">Comm.</p></div>

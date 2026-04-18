@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Users, Layers, FileVideo, Package, Plus, Loader2, Send, Eye } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 
@@ -61,6 +62,7 @@ export default function SocialMediaDashboard() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
+        <RoleGuidelines role="social_media_manager" />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
           {[{l:"Pillars",v:pillars.length},{l:"Briefs",v:briefs.length},{l:"Influencers",v:infStats.total_influencers||0},{l:"Products Sent",v:infStats.products_sent||0},{l:"Dispatch Pending",v:pendingDispatches.length}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all"><p className="font-heading text-2xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase mt-1">{s.l}</p></div>

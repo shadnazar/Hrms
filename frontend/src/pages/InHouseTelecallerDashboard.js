@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Phone, Plus, Target, Calendar, ClipboardList, UserPlus } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
 const CALL_TYPES = [
@@ -88,6 +89,7 @@ export default function InHouseTelecallerDashboard() {
         </div>
 
         <div className="px-4 sm:px-6 py-4">
+          <RoleGuidelines role="inhouse_telecaller" />
           {/* Daily Goals & Progress */}
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 mb-4">
             <div className="flex justify-between items-center mb-3">
