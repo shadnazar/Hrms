@@ -25,9 +25,11 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 
 ## Content Workflow (SM)
 - Create Content Pillars → Add Scripts per pillar (P1/P2/P3 priority)
-- Assign scripts to Videographer + Editor
-- Production Pipeline: Draft → In Production → Completed
-- Videographer/Editor see assigned tasks on their dashboards
+- Assign scripts to Videographer + Video Editor + Graphic Designer (names shown in dropdown)
+- Production Pipeline: Draft → In Production → Completed → Posted (with link)
+- SM can "Mark Posted" with post link
+- SM can assign tasks directly to any content team member
+- Videographer/Editor/Designer see assigned tasks on their dashboards
 
 ## In-House Telecaller (Dual Role)
 - **Influencer Outreach**: Find nano/micro/medium influencers, track contacted/responded/converted/product_sent
@@ -61,7 +63,8 @@ Admin, Sales Manager, District Manager, Telecaller, Agent, Finance Manager, HR M
 - Content Strategist: contentstrat@celestaglow.com / cs123
 - Videographer: videographer@celestaglow.com / vid123
 - Editor: editor@celestaglow.com / ed123
+- Graphic Designer: designer@celestaglow.com / gd123
 
 ## Backlog
 - WhatsApp OpenClaw Integration (Future)
-- Backend refactoring (server.py ~2300 lines → sub-modules)
+- Backend refactoring (server.py ~2400 lines → sub-modules)

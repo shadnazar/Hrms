@@ -95,7 +95,7 @@ ROLE_COLLECTIONS = {
     "telecaller": "telecallers", "agent": "agents", "finance_manager": "finance_managers",
     "hr_manager": "hr_managers", "social_media_manager": "social_media_managers",
     "inhouse_telecaller": "inhouse_telecallers", "content_strategist": "content_strategists",
-    "videographer": "videographers", "editor": "editors"
+    "videographer": "videographers", "editor": "editors", "graphic_designer": "graphic_designers"
 }
 AUTH_COLLECTIONS = {v: k for k, v in ROLE_COLLECTIONS.items()}
 
@@ -153,7 +153,8 @@ SEED_USERS = {
     ],
     "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123", "salary": 18000, "incentive": 2000}],
     "videographers": [{"id": "vid-001", "email": "videographer@celestaglow.com", "name": "Arun Mohan", "password": "vid123", "salary": 16000, "incentive": 1500}],
-    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123", "salary": 16000, "incentive": 1500}]
+    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123", "salary": 16000, "incentive": 1500}],
+    "graphic_designers": [{"id": "gd-001", "email": "designer@celestaglow.com", "name": "Kavya Sharma", "password": "gd123", "salary": 16000, "incentive": 1500}]
 }
 
 async def seed_database():
@@ -705,7 +706,7 @@ async def get_content_strategists(current_user: dict = Depends(get_current_user)
 
 @api_router.get("/all-users")
 async def get_all_users(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] != 'admin': raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin', 'hr_manager', 'social_media_manager', 'finance_manager']: raise HTTPException(status_code=403)
     all_users = []
     for coll_name, role in AUTH_COLLECTIONS.items():
         users = await db[coll_name].find({}, {"_id": 0, "password_hash": 0}).to_list(100)
@@ -756,6 +757,7 @@ api_router.add_api_route("/inhouse-telecallers", _create_user_factory("inhouse_t
 api_router.add_api_route("/content-strategists", _create_user_factory("content_strategists","cs","cs123",{}), methods=["POST"])
 api_router.add_api_route("/videographers", _create_user_factory("videographers","vid","vid123",{}), methods=["POST"])
 api_router.add_api_route("/editors", _create_user_factory("editors","ed","ed123",{}), methods=["POST"])
+api_router.add_api_route("/graphic-designers", _create_user_factory("graphic_designers","gd","gd123",{}), methods=["POST"])
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
@@ -2233,9 +2235,10 @@ async def create_script(data: dict, current_user: dict = Depends(get_current_use
     script = {"id": f"scr-{uuid.uuid4().hex[:8]}", "pillar_id": data.get("pillar_id",""),
               "title": data.get("title",""), "script_text": data.get("script_text",""),
               "priority": data.get("priority", "P2"), "status": "draft",
-              "assigned_videographer": "", "assigned_editor": "",
-              "video_status": "pending", "edit_status": "pending",
-              "video_link": "", "edited_link": "",
+              "assigned_videographer": "", "assigned_editor": "", "assigned_designer": "",
+              "video_status": "pending", "edit_status": "pending", "design_status": "pending",
+              "post_status": "pending", "post_link": "",
+              "video_link": "", "edited_link": "", "design_link": "",
               "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
               "created_at": datetime.now(timezone.utc).isoformat()}
     await db.content_scripts.insert_one(script); script.pop("_id", None)
@@ -2259,6 +2262,9 @@ async def assign_script(sid: str, data: dict, current_user: dict = Depends(get_c
     if data.get("editor_id"):
         updates["assigned_editor"] = data["editor_id"]
         updates["edit_status"] = "assigned"
+    if data.get("designer_id"):
+        updates["assigned_designer"] = data["designer_id"]
+        updates["design_status"] = "assigned"
     await db.content_scripts.update_one({"id": sid}, {"$set": updates})
     return {"message": "Script assigned to production team"}
 
@@ -2270,6 +2276,8 @@ async def get_my_content_tasks(current_user: dict = Depends(get_current_user)):
         tasks = await db.content_scripts.find({"assigned_videographer": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
     elif role == 'editor':
         tasks = await db.content_scripts.find({"assigned_editor": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
+    elif role == 'graphic_designer':
+        tasks = await db.content_scripts.find({"assigned_designer": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
     else:
         raise HTTPException(status_code=403)
     # Attach pillar name

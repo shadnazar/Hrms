@@ -9,7 +9,7 @@ import { Loader2, Eye, EyeOff } from "lucide-react";
 
 const API = "/api";
 const BG_IMAGE = "";
-const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance", hr_manager: "/hr-manager", social_media_manager: "/social-media", inhouse_telecaller: "/influencer-outreach", content_strategist: "/content-strategist" };
+const ROLE_ROUTES = { admin: "/dashboard", sales_manager: "/sales-manager", district_manager: "/manager", telecaller: "/telecaller", agent: "/agent", finance_manager: "/finance", hr_manager: "/hr-manager", social_media_manager: "/social-media", inhouse_telecaller: "/influencer-outreach", content_strategist: "/content-strategist", videographer: "/videographer", editor: "/editor", graphic_designer: "/graphic-designer" };
 
 export default function UniversalLogin() {
   const navigate = useNavigate();
