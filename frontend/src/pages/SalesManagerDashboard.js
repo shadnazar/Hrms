@@ -25,6 +25,7 @@ export default function SalesManagerDashboard() {
   const [tasks, setTasks] = useState([]);
   const [instructions, setInstructions] = useState([]);
   const [contacts, setContacts] = useState([]);
+  const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[],total_repeat:0,total_relationship:0});
   const [loading, setLoading] = useState(true);
   const [showAddTC, setShowAddTC] = useState(false);
   const [showAddTask, setShowAddTask] = useState(false);
@@ -44,6 +45,7 @@ export default function SalesManagerDashboard() {
       setStats(s.data.stats); setTelecallers(tc.data.telecallers); setOrders(o.data.orders);
       setCommissions(c.data.commissions); setTasks(t.data.tasks); setInstructions(i.data.instructions); setContacts(co.data.contacts);
       try { const ag = await axios.get(`${API}/agents`); setAgents(ag.data.agents||[]); } catch {}
+      try { const fu = await axios.get(`${API}/leads/follow-ups`); setFollowUps(fu.data); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,7 +77,7 @@ export default function SalesManagerDashboard() {
         </div>
         <Tabs defaultValue="telecallers" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
-            {[{v:"telecallers",l:"Telecallers"},{v:"tasks",l:"Tasks"},{v:"instructions",l:"Instructions"},{v:"orders",l:"Orders"},{v:"commissions",l:"Commissions"},{v:"contacts",l:"Contacts"}].map(t=>(
+            {[{v:"telecallers",l:"Telecallers"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"tasks",l:"Tasks"},{v:"instructions",l:"Instructions"},{v:"orders",l:"Orders"},{v:"commissions",l:"Commissions"},{v:"contacts",l:"Contacts"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -85,6 +87,22 @@ export default function SalesManagerDashboard() {
             {agents.length > 0 && <>
               <h3 className="font-heading text-lg font-medium mt-6 mb-3">Agents ({agents.length})</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{agents.map(ag=>(<div key={ag.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`agent-card-${ag.id}`}><div className="flex justify-between items-start"><div><p className="font-heading font-medium">{ag.name}</p><p className="text-xs text-[#59615D]">{ag.email}</p>{ag.phone&&<p className="text-xs text-[#59615D]">{ag.phone}</p>}{ag.district&&<p className="text-[10px] text-[#A66E4E]">{ag.area?`${ag.area}, `  :""}{ag.district}</p>}</div>{ag.phone&&<a href={`tel:${ag.phone}`} data-testid={`call-agent-${ag.id}`}><Button size="sm" variant="outline" className="rounded-full h-8 w-8 p-0 border-[#6B8E6B] text-[#6B8E6B] hover:bg-[#6B8E6B] hover:text-white"><PhoneCall className="w-3.5 h-3.5"/></Button></a>}</div><div className="grid grid-cols-2 gap-2 mt-2 text-center">{[{l:"Sales",v:`Rs.${ag.total_sales||0}`},{l:"Comm.",v:`Rs.${ag.commission_earned||0}`}].map((s,i)=>(<div key={i} className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[10px] text-[#59615D]">{s.l}</p><p className="font-semibold text-xs">{s.v}</p></div>))}</div></div>))}</div>
+            </>}
+          </div></TabsContent>
+          {/* REPEAT ORDERS */}
+          <TabsContent value="repeat" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Repeat Orders — Telecallers ({followUps.repeat_due.length} due)</h3>
+            {followUps.repeat_due.length===0&&followUps.repeat_upcoming.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No repeat orders pending</p>:<>
+            {followUps.repeat_due.length>0&&<div className="mb-4"><p className="text-xs font-medium text-[#B75D69] mb-2 uppercase">Due Now</p><div className="space-y-2">{followUps.repeat_due.map(l=>(<div key={l.id} className="border border-orange-200 bg-orange-50 rounded-xl p-3 flex justify-between items-center"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number} | Assigned: {l.assigned_to}</p></div><div className="text-right"><Badge className="bg-orange-100 text-orange-800 text-[9px]">REPEAT DUE</Badge><p className="text-[10px] text-[#59615D]">{l.next_repeat_order_date}</p></div></div>))}</div></div>}
+            {followUps.repeat_upcoming.length>0&&<div><p className="text-xs font-medium text-[#D4A373] mb-2 uppercase">Upcoming</p><div className="space-y-1">{followUps.repeat_upcoming.map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#A66E4E]">{l.next_repeat_order_date}</span></div>))}</div></div>}
+            </>}
+          </div></TabsContent>
+          {/* RELATIONSHIP CALLS */}
+          <TabsContent value="relationship" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Relationship Calls — Telecallers ({followUps.relationship_due.length} due)</h3>
+            {followUps.relationship_due.length===0&&followUps.relationship_upcoming.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No relationship calls pending</p>:<>
+            {followUps.relationship_due.length>0&&<div className="mb-4"><p className="text-xs font-medium text-[#B75D69] mb-2 uppercase">Due Now</p><div className="space-y-2">{followUps.relationship_due.map(l=>(<div key={l.id} className="border border-pink-200 bg-pink-50 rounded-xl p-3 flex justify-between items-center"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number} | Assigned: {l.assigned_to}</p></div><div className="text-right"><Badge className="bg-pink-100 text-pink-800 text-[9px]">RELATIONSHIP DUE</Badge><p className="text-[10px] text-[#59615D]">{l.next_relationship_date}</p></div></div>))}</div></div>}
+            {followUps.relationship_upcoming.length>0&&<div><p className="text-xs font-medium text-[#D4A373] mb-2 uppercase">Upcoming</p><div className="space-y-1">{followUps.relationship_upcoming.map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#D4A373]">{l.next_relationship_date}</span></div>))}</div></div>}
             </>}
           </div></TabsContent>
           <TabsContent value="tasks" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5"><div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Task Sheets</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowAddTask(true)} data-testid="add-task-btn"><Plus className="w-4 h-4 mr-1"/>Create</Button></div>

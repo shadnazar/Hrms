@@ -329,6 +329,43 @@ async def get_todays_calls(current_user: dict = Depends(get_current_user)):
             l['motivation'] = random.choice(motivations)
     return {"leads": leads}
 
+@api_router.get("/leads/follow-ups")
+async def get_follow_up_leads(current_user: dict = Depends(get_current_user)):
+    """Get repeat order + relationship leads for agents (self or managed agents/telecallers)"""
+    today = date.today().isoformat()
+    role = current_user['role']
+    if role == 'agent':
+        user_ids = [current_user['id']]
+    elif role == 'district_manager':
+        # Get all agents under this DM
+        agents = await db.agents.find({}, {"_id": 0, "id": 1}).to_list(200)
+        user_ids = [a['id'] for a in agents]
+    elif role == 'sales_manager':
+        # Get all telecallers
+        tcs = await db.telecallers.find({}, {"_id": 0, "id": 1}).to_list(200)
+        user_ids = [t['id'] for t in tcs]
+    elif role in ['admin']:
+        user_ids = None  # All
+    else:
+        raise HTTPException(status_code=403)
+    query = {"$or": [
+        {"next_repeat_order_date": {"$ne": "", "$exists": True}},
+        {"next_relationship_date": {"$ne": "", "$exists": True}}
+    ]}
+    if user_ids is not None:
+        query["assigned_to"] = {"$in": user_ids}
+    leads = await db.leads.find(query, {"_id": 0}).sort("next_repeat_order_date", 1).to_list(500)
+    repeat_leads = [l for l in leads if l.get('next_repeat_order_date') and l['next_repeat_order_date'] <= today]
+    upcoming_repeat = [l for l in leads if l.get('next_repeat_order_date') and l['next_repeat_order_date'] > today]
+    relationship_leads = [l for l in leads if l.get('next_relationship_date') and l['next_relationship_date'] <= today]
+    upcoming_relationship = [l for l in leads if l.get('next_relationship_date') and l['next_relationship_date'] > today]
+    return {
+        "repeat_due": repeat_leads, "repeat_upcoming": upcoming_repeat[:20],
+        "relationship_due": relationship_leads, "relationship_upcoming": upcoming_relationship[:20],
+        "total_repeat": len(repeat_leads), "total_relationship": len(relationship_leads)
+    }
+
+
 @api_router.post("/leads")
 async def create_lead(data: dict, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     phone = data.get("phone_number", "")

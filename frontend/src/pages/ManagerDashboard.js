@@ -25,6 +25,7 @@ export default function ManagerDashboard() {
   const [agents, setAgents] = useState([]);
   const [fundRequests, setFundRequests] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[],total_repeat:0,total_relationship:0});
   const [loading, setLoading] = useState(true);
   const [myDistricts, setMyDistricts] = useState([]);
   const [showAddProduct, setShowAddProduct] = useState(false);
@@ -113,7 +114,7 @@ export default function ManagerDashboard() {
         </div>
         <Tabs defaultValue="orders" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
-            {[{v:"orders",l:"Orders"},{v:"agents",l:"Agents"},{v:"regions",l:"Regions"},{v:"products",l:"Products"},{v:"tasks",l:"Tasks"},{v:"funds",l:"Fund Req"},{v:"commissions",l:"Commissions"}].map(t=>(
+            {[{v:"orders",l:"Orders"},{v:"agents",l:"Agents"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"regions",l:"Regions"},{v:"products",l:"Products"},{v:"tasks",l:"Tasks"},{v:"funds",l:"Fund Req"},{v:"commissions",l:"Commissions"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -152,6 +153,22 @@ export default function ManagerDashboard() {
               {a.call_logs?.length>0&&<div className="mt-2 border-t border-[#E5E3DB] pt-2"><p className="text-[10px] text-[#59615D] font-medium">Recent Call Logs:</p>{a.call_logs.slice(0,3).map(cl=>(<p key={cl.id} className="text-[10px] text-[#59615D]">{cl.call_date} - {cl.details} ({cl.caller_name})</p>))}</div>}
               <Button size="sm" variant="outline" className="rounded-full text-[10px] mt-2 h-6" onClick={async()=>{const details=prompt(`Log call with ${a.name}:`);if(!details)return;try{await axios.post(`${API}/agents/${a.id}/call-log`,{details});toast.success("Call logged!");fetchData();}catch{toast.error("Failed");}}} data-testid={`log-agent-call-${a.id}`}>Log Call</Button>
             </div>))}</div>
+          </div></TabsContent>
+          {/* REPEAT ORDERS */}
+          <TabsContent value="repeat" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Repeat Orders — Agents ({followUps.repeat_due.length} due)</h3>
+            {followUps.repeat_due.length===0&&followUps.repeat_upcoming.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No repeat orders pending</p>:<>
+            {followUps.repeat_due.length>0&&<div className="mb-4"><p className="text-xs font-medium text-[#B75D69] mb-2 uppercase">Due Now</p><div className="space-y-2">{followUps.repeat_due.map(l=>(<div key={l.id} className="border border-orange-200 bg-orange-50 rounded-xl p-3 flex justify-between items-center"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number} | Assigned: {l.assigned_to}</p></div><div className="text-right"><Badge className="bg-orange-100 text-orange-800 text-[9px]">REPEAT DUE</Badge><p className="text-[10px] text-[#59615D]">{l.next_repeat_order_date}</p></div></div>))}</div></div>}
+            {followUps.repeat_upcoming.length>0&&<div><p className="text-xs font-medium text-[#D4A373] mb-2 uppercase">Upcoming</p><div className="space-y-1">{followUps.repeat_upcoming.map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#A66E4E]">{l.next_repeat_order_date}</span></div>))}</div></div>}
+            </>}
+          </div></TabsContent>
+          {/* RELATIONSHIP CALLS */}
+          <TabsContent value="relationship" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Relationship Calls — Agents ({followUps.relationship_due.length} due)</h3>
+            {followUps.relationship_due.length===0&&followUps.relationship_upcoming.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No relationship calls pending</p>:<>
+            {followUps.relationship_due.length>0&&<div className="mb-4"><p className="text-xs font-medium text-[#B75D69] mb-2 uppercase">Due Now</p><div className="space-y-2">{followUps.relationship_due.map(l=>(<div key={l.id} className="border border-pink-200 bg-pink-50 rounded-xl p-3 flex justify-between items-center"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number} | Assigned: {l.assigned_to}</p></div><div className="text-right"><Badge className="bg-pink-100 text-pink-800 text-[9px]">RELATIONSHIP DUE</Badge><p className="text-[10px] text-[#59615D]">{l.next_relationship_date}</p></div></div>))}</div></div>}
+            {followUps.relationship_upcoming.length>0&&<div><p className="text-xs font-medium text-[#D4A373] mb-2 uppercase">Upcoming</p><div className="space-y-1">{followUps.relationship_upcoming.map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#D4A373]">{l.next_relationship_date}</span></div>))}</div></div>}
+            </>}
           </div></TabsContent>
           <TabsContent value="regions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">My Districts & Localities</h3>

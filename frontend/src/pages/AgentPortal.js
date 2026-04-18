@@ -22,6 +22,7 @@ export default function AgentPortal() {
   const [commission, setCommission] = useState({ total_earned: 0, total_pending: 0, total_paid: 0 });
   const [profile, setProfile] = useState({ earnings: {} });
   const [tasks, setTasks] = useState([]);
+  const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[]});
   const [loading, setLoading] = useState(true);
   const [showOrder, setShowOrder] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -38,6 +39,7 @@ export default function AgentPortal() {
       ]);
       setStats(s.data.stats); setProducts(p.data.products); setOrders(o.data.orders);
       setCommission(c.data.summary); setProfile(pr.data); setTasks(t.data.tasks);
+      try { const fu = await axios.get(`${API}/leads/follow-ups`); setFollowUps(fu.data); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,6 +103,18 @@ export default function AgentPortal() {
           {/* Pending Tasks */}
           {pendingTasks.length > 0 && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6"><h3 className="font-heading text-base sm:text-lg font-medium mb-3">Tasks ({pendingTasks.length})</h3>
             {pendingTasks.map(t => (<div key={t.id} className="border border-[#E5E3DB] rounded-xl p-3 mb-2" data-testid={`task-${t.id}`}><div className="flex justify-between items-start gap-2"><div className="min-w-0 flex-1"><p className="font-medium text-sm truncate">{t.title}</p><p className="text-xs text-[#59615D] mt-1 line-clamp-2">{t.description}</p>{t.due_date && <p className="text-xs text-[#A66E4E]">Due: {t.due_date}</p>}</div><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white flex-shrink-0" onClick={async()=>{await axios.put(`${API}/tasks/${t.id}`,{status:"completed"});toast.success("Done!");fetchData();}}>Done</Button></div></div>))}
+          </div>}
+          {/* Repeat Orders Due */}
+          {(followUps.repeat_due.length > 0 || followUps.repeat_upcoming.length > 0) && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6">
+            <h3 className="font-heading text-base sm:text-lg font-medium mb-3">Repeat Orders ({followUps.repeat_due.length} due)</h3>
+            {followUps.repeat_due.map(l=>(<div key={l.id} className="border border-orange-200 bg-orange-50 rounded-xl p-3 mb-2"><div className="flex justify-between items-start"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number}</p></div><div className="text-right"><Badge className="bg-orange-100 text-orange-800 text-[9px]">REPEAT DUE</Badge><p className="text-[10px] text-[#59615D] mt-0.5">Since: {l.next_repeat_order_date}</p></div></div></div>))}
+            {followUps.repeat_upcoming.length > 0 && <><p className="text-xs text-[#59615D] mt-2 mb-1 font-medium">Upcoming</p>{followUps.repeat_upcoming.slice(0,5).map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 mb-1 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#A66E4E]">{l.next_repeat_order_date}</span></div>))}</>}
+          </div>}
+          {/* Relationship Calls Due */}
+          {(followUps.relationship_due.length > 0 || followUps.relationship_upcoming.length > 0) && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6">
+            <h3 className="font-heading text-base sm:text-lg font-medium mb-3">Relationship Calls ({followUps.relationship_due.length} due)</h3>
+            {followUps.relationship_due.map(l=>(<div key={l.id} className="border border-pink-200 bg-pink-50 rounded-xl p-3 mb-2"><div className="flex justify-between items-start"><div><p className="font-medium text-sm">{l.name}</p><p className="text-xs text-[#59615D]">{l.phone_number}</p></div><div className="text-right"><Badge className="bg-pink-100 text-pink-800 text-[9px]">RELATIONSHIP DUE</Badge><p className="text-[10px] text-[#59615D] mt-0.5">Since: {l.next_relationship_date}</p></div></div></div>))}
+            {followUps.relationship_upcoming.length > 0 && <><p className="text-xs text-[#59615D] mt-2 mb-1 font-medium">Upcoming</p>{followUps.relationship_upcoming.slice(0,5).map(l=>(<div key={l.id} className="border border-[#E5E3DB] rounded-xl p-2 mb-1 flex justify-between text-xs"><span>{l.name} - {l.phone_number}</span><span className="text-[#D4A373]">{l.next_relationship_date}</span></div>))}</>}
           </div>}
           {/* Products */}
           <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6"><h3 className="font-heading text-base sm:text-lg font-medium mb-3 sm:mb-4">Product Catalog</h3>
