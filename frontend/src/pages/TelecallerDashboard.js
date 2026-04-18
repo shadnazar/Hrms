@@ -181,6 +181,8 @@ export default function TelecallerDashboard() {
                   </div>
                 </div>
                 {lead.remarks && <p className="text-xs text-[#59615D] mb-3 line-clamp-2">{lead.remarks}</p>}
+                {lead.callback_by && !lead.callback_done && new Date(lead.callback_by) > new Date() && <div className="bg-red-50 border border-red-200 rounded-lg p-2 mb-2 flex items-center gap-2"><span className="text-[10px] font-bold text-red-700">CALLBACK IN 15 MIN</span><span className="text-[9px] text-red-500">{new Date(lead.callback_by).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span></div>}
+                {lead.callback_by && !lead.callback_done && new Date(lead.callback_by) <= new Date() && <div className="bg-red-100 border border-red-300 rounded-lg p-2 mb-2 animate-pulse"><span className="text-[10px] font-bold text-red-800">OVERDUE CALLBACK — Call now!</span></div>}
                 <div className="flex gap-2">
                   <a href={`tel:${lead.phone_number}`} className="inline-flex"><Button size="sm" variant="outline" className="rounded-full text-xs border-[#E5E3DB]" onClick={() => { setSelectedLead(lead); setCallForm({ status: lead.status, customer_remarks: "", next_follow_up_date: "", next_follow_up_time: "" }); setShowCallLog(true); }} data-testid={`log-call-${lead.id}`}><PhoneCall className="w-3 h-3 mr-1" />Log Call</Button></a>
                   {(lead.status === "interested" || lead.status === "converted") && (

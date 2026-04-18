@@ -401,6 +401,14 @@ async def get_lead(lead_id: str, current_user: dict = Depends(get_current_user))
 async def update_lead(lead_id: str, data: dict, current_user: dict = Depends(get_current_user)):
     update_data = {k: v for k, v in data.items() if k not in ["id", "_id", "call_log"]}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    # 15-minute mandatory callback rule for first contact
+    if "call_log" in data and data.get("status") not in ["not_interested", "ordered", "delivered"]:
+        callback_time = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        update_data["callback_by"] = callback_time
+        update_data["callback_done"] = False
+    if data.get("status") in ["ordered", "delivered", "not_interested"]:
+        update_data["callback_by"] = ""
+        update_data["callback_done"] = True
     if "call_log" in data:
         cl = data["call_log"]
         cl["logged_at"] = datetime.now(timezone.utc).isoformat()
@@ -1069,23 +1077,23 @@ async def get_dashboard_stats(current_user: dict = Depends(get_current_user)):
     elif role == 'agent':
         uid = current_user['id']
         today = date.today().isoformat()
-        my_conf = await db.orders.find({"created_by":uid,"status":"confirmed"},{"_id":0,"total_amount":1}).to_list(500)
+        my_dlv = await db.orders.find({"created_by":uid,"status":"delivered"},{"_id":0,"total_amount":1}).to_list(500)
         comms = await db.commissions.find({"user_id":uid},{"_id":0,"commission_amount":1}).to_list(100)
         stats = {
-            "total_sales": round(sum(o.get("total_amount",0) for o in my_conf),2),
+            "total_sales": round(sum(o.get("total_amount",0) for o in my_dlv),2),
             "total_commission": round(sum(c.get("commission_amount",0) for c in comms),2),
             "total_orders": await db.orders.count_documents({"created_by": uid}),
             "repeat_visits": await db.leads.count_documents({"assigned_to": uid, "next_repeat_order_date": today}),
             "pending_tasks": await db.tasks.count_documents({"assigned_to": uid, "status": "pending"})
         }
     elif role == 'admin':
-        confirmed = await db.orders.find({"status":"confirmed"},{"_id":0,"total_amount":1}).to_list(1000)
+        delivered = await db.orders.find({"status":"delivered"},{"_id":0,"total_amount":1}).to_list(1000)
         total_expenses = await db.expenses.find({},{"_id":0,"amount":1}).to_list(1000)
         total_investments = await db.investments.find({},{"_id":0,"amount":1}).to_list(500)
         stats = {
             "total_leads": await db.leads.count_documents({}),
             "total_orders": await db.orders.count_documents({}),
-            "total_revenue": round(sum(o.get("total_amount",0) for o in confirmed),2),
+            "total_revenue": round(sum(o.get("total_amount",0) for o in delivered),2),
             "telecaller_count": await db.telecallers.count_documents({}),
             "manager_count": await db.managers.count_documents({}),
             "agent_count": await db.agents.count_documents({}),
@@ -2196,6 +2204,150 @@ async def get_hr_communications(current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin', 'hr_manager']:
         raise HTTPException(status_code=403)
     return {"communications": await db.hr_communications.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+
+# ==================== CONTENT PILLARS & SCRIPTS ====================
+@api_router.post("/content/pillars")
+async def create_pillar(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist']:
+        raise HTTPException(status_code=403)
+    pillar = {"id": f"pil-{uuid.uuid4().hex[:8]}", "title": data.get("title",""), "description": data.get("description",""),
+              "status": "active", "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+              "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.content_pillars.insert_one(pillar); pillar.pop("_id", None)
+    return {"pillar": pillar}
+
+@api_router.get("/content/pillars")
+async def get_pillars(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist', 'videographer', 'editor']:
+        raise HTTPException(status_code=403)
+    pillars = await db.content_pillars.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    for p in pillars:
+        p['scripts'] = await db.content_scripts.find({"pillar_id": p['id']}, {"_id": 0}).to_list(50)
+    return {"pillars": pillars}
+
+@api_router.post("/content/scripts")
+async def create_script(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist']:
+        raise HTTPException(status_code=403)
+    script = {"id": f"scr-{uuid.uuid4().hex[:8]}", "pillar_id": data.get("pillar_id",""),
+              "title": data.get("title",""), "script_text": data.get("script_text",""),
+              "priority": data.get("priority", "P2"), "status": "draft",
+              "assigned_videographer": "", "assigned_editor": "",
+              "video_status": "pending", "edit_status": "pending",
+              "video_link": "", "edited_link": "",
+              "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+              "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.content_scripts.insert_one(script); script.pop("_id", None)
+    return {"script": script}
+
+@api_router.put("/content/scripts/{sid}")
+async def update_script(sid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.content_scripts.update_one({"id": sid}, {"$set": update})
+    return {"message": "Script updated"}
+
+@api_router.post("/content/scripts/{sid}/assign")
+async def assign_script(sid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager']:
+        raise HTTPException(status_code=403)
+    updates = {"status": "assigned", "updated_at": datetime.now(timezone.utc).isoformat()}
+    if data.get("videographer_id"):
+        updates["assigned_videographer"] = data["videographer_id"]
+        updates["video_status"] = "assigned"
+    if data.get("editor_id"):
+        updates["assigned_editor"] = data["editor_id"]
+        updates["edit_status"] = "assigned"
+    await db.content_scripts.update_one({"id": sid}, {"$set": updates})
+    return {"message": "Script assigned to production team"}
+
+@api_router.get("/content/my-tasks")
+async def get_my_content_tasks(current_user: dict = Depends(get_current_user)):
+    role = current_user['role']
+    uid = current_user['id']
+    if role == 'videographer':
+        tasks = await db.content_scripts.find({"assigned_videographer": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
+    elif role == 'editor':
+        tasks = await db.content_scripts.find({"assigned_editor": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
+    else:
+        raise HTTPException(status_code=403)
+    # Attach pillar name
+    for t in tasks:
+        pillar = await db.content_pillars.find_one({"id": t.get('pillar_id')}, {"_id": 0, "title": 1})
+        t['pillar_title'] = pillar['title'] if pillar else ""
+    return {"tasks": tasks}
+
+# ==================== INFLUENCER OUTREACH TRACKING ====================
+@api_router.post("/influencer/outreach")
+async def log_influencer_outreach(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['inhouse_telecaller', 'admin', 'social_media_manager']:
+        raise HTTPException(status_code=403)
+    entry = {"id": f"inf-{uuid.uuid4().hex[:8]}", "influencer_name": data.get("influencer_name",""),
+             "platform": data.get("platform","instagram"), "followers": data.get("followers",0),
+             "category": data.get("category","nano"), "contact": data.get("contact",""),
+             "status": data.get("status","contacted"), "barter_type": data.get("barter_type",""),
+             "response": data.get("response",""), "notes": data.get("notes",""),
+             "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+             "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.influencer_outreach.insert_one(entry); entry.pop("_id", None)
+    return {"entry": entry}
+
+@api_router.get("/influencer/outreach")
+async def get_influencer_outreach(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['inhouse_telecaller', 'admin', 'social_media_manager', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    query = {}
+    if current_user['role'] == 'inhouse_telecaller':
+        query["created_by"] = current_user['id']
+    entries = await db.influencer_outreach.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    stats = {"total": len(entries), "contacted": len([e for e in entries if e['status'] == 'contacted']),
+             "responded": len([e for e in entries if e['status'] == 'responded']),
+             "converted": len([e for e in entries if e['status'] == 'converted']),
+             "product_sent": len([e for e in entries if e['status'] == 'product_sent'])}
+    return {"entries": entries, "stats": stats}
+
+@api_router.put("/influencer/outreach/{eid}")
+async def update_influencer_outreach(eid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.influencer_outreach.update_one({"id": eid}, {"$set": update})
+    return {"message": "Outreach updated"}
+
+# ==================== HIRING TRACKER (HR Support Telecaller) ====================
+@api_router.post("/hiring/candidates")
+async def log_hiring_candidate(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['inhouse_telecaller', 'admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    entry = {"id": f"hire-{uuid.uuid4().hex[:8]}", "name": data.get("name",""),
+             "phone": data.get("phone",""), "position": data.get("position","telecaller"),
+             "status": data.get("status","contacted"), "location": data.get("location",""),
+             "experience": data.get("experience",""), "notes": data.get("notes",""),
+             "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+             "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.hiring_candidates.insert_one(entry); entry.pop("_id", None)
+    return {"entry": entry}
+
+@api_router.get("/hiring/candidates")
+async def get_hiring_candidates(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['inhouse_telecaller', 'admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    query = {}
+    if current_user['role'] == 'inhouse_telecaller':
+        query["created_by"] = current_user['id']
+    entries = await db.hiring_candidates.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    stats = {"total": len(entries), "contacted": len([e for e in entries if e['status'] == 'contacted']),
+             "interested": len([e for e in entries if e['status'] == 'interested']),
+             "interviewed": len([e for e in entries if e['status'] == 'interviewed']),
+             "hired": len([e for e in entries if e['status'] == 'hired'])}
+    return {"entries": entries, "stats": stats}
+
+@api_router.put("/hiring/candidates/{cid}")
+async def update_hiring_candidate(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.hiring_candidates.update_one({"id": cid}, {"$set": update})
+    return {"message": "Candidate updated"}
 
 
 app.include_router(api_router)

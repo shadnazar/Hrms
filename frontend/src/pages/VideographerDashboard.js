@@ -4,94 +4,104 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Video, Link, Film, Upload } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 
 const API = "/api";
+const PRIORITY_COLORS = { P1: "bg-red-100 text-red-800", P2: "bg-yellow-100 text-yellow-800", P3: "bg-green-100 text-green-800" };
 
 export default function VideographerDashboard() {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const [briefs, setBriefs] = useState([]);
+  const [contentTasks, setContentTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showUpload, setShowUpload] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [uploadLink, setUploadLink] = useState("");
+  const [selectedBrief, setSelectedBrief] = useState(null);
+  const [videoLink, setVideoLink] = useState("");
 
   const fetchData = useCallback(async () => {
-    try { const { data } = await axios.get(`${API}/production/my-briefs`); setBriefs(data.briefs); }
-    catch (err) { console.error(err); }
+    try {
+      const [b, ct] = await Promise.all([
+        axios.get(`${API}/content-briefs/assigned`).catch(() => ({ data: { briefs: [] } })),
+        axios.get(`${API}/content/my-tasks`).catch(() => ({ data: { tasks: [] } }))
+      ]);
+      setBriefs(b.data.briefs || []);
+      setContentTasks(ct.data.tasks || []);
+    } catch (err) { console.error(err); }
     setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const handleUpload = async () => {
-    if (!uploadLink || !selected) return toast.error("Add a link");
+  const uploadLink = async () => {
+    if (!selectedBrief || !videoLink) return toast.error("Enter video link");
     try {
-      await axios.put(`${API}/production/briefs/${selected.id}/upload-link`, {
-        raw_footage_link: uploadLink, status: selected.status === "in_production" ? "footage_ready" : selected.status
-      });
-      toast.success("Link uploaded!"); setShowUpload(false); setUploadLink(""); fetchData();
-    } catch { toast.error("Failed"); }
+      // Try content script update first
+      if (selectedBrief.id?.startsWith("scr-")) {
+        await axios.put(`${API}/content/scripts/${selectedBrief.id}`, { video_link: videoLink, video_status: "uploaded" });
+      } else {
+        await axios.put(`${API}/content-briefs/${selectedBrief.id}/upload`, { video_link: videoLink });
+      }
+      toast.success("Video link uploaded!"); setShowUpload(false); setVideoLink(""); fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
   };
 
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
-  const pending = briefs.filter(b => ["in_production","scripted"].includes(b.status));
-  const done = briefs.filter(b => ["footage_ready","completed"].includes(b.status));
+  const allTasks = [...briefs, ...contentTasks];
+  const pending = allTasks.filter(t => (t.video_status || t.status) === 'assigned' || (t.video_status || t.status) === 'pending');
+  const completed = allTasks.filter(t => (t.video_status || t.status) === 'uploaded' || (t.video_status || t.status) === 'completed');
 
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="videographer-dashboard">
-      <div className="max-w-lg mx-auto sm:max-w-4xl">
-        <div className="bg-[#3B5249] text-white px-4 sm:px-6 py-5 sm:rounded-b-3xl">
-          <div className="flex items-center justify-between">
-            <div><p className="text-[10px] uppercase tracking-[0.2em] text-white/70">Videographer</p><h2 className="font-heading text-lg font-medium">{user.name}</h2></div>
-            <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full" data-testid="logout-btn"><LogOut className="w-4 h-4"/></Button>
-          </div>
-        </div>
-        <div className="px-4 sm:px-6 py-4">
-          <RoleGuidelines role="videographer" />
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="font-heading text-2xl font-semibold text-[#D4A373]">{pending.length}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Shoots</p></div>
-            <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="font-heading text-2xl font-semibold text-[#6B8E6B]">{done.length}</p><p className="text-[10px] text-[#59615D] uppercase">Completed</p></div>
-          </div>
-
-          <h3 className="font-heading text-base font-medium mb-3">Assigned Shoots</h3>
-          {pending.length === 0 ? <p className="text-center py-8 text-[#59615D] text-sm">No pending shoots</p> :
-          <div className="space-y-3 mb-6">{pending.map(b => (
-            <div key={b.id} className="bg-white rounded-xl border border-[#E5E3DB] p-4" data-testid={`brief-${b.id}`}>
-              <div className="flex justify-between items-start">
-                <div><p className="font-heading font-medium text-sm">{b.title}</p>
-                  <p className="text-xs text-[#A66E4E]">{b.content_type} | {b.pillar_name}</p>
-                  <Badge className="bg-yellow-100 text-yellow-800 text-[9px] mt-1">{b.status?.replace(/_/g," ").toUpperCase()}</Badge>
-                </div>
-              </div>
-              {b.script && <div className="bg-[#F9F8F6] rounded-lg p-2 mt-2"><p className="text-[10px] font-medium">Script:</p><p className="text-xs line-clamp-3">{b.script}</p></div>}
-              {b.production_notes && <p className="text-xs text-[#59615D] mt-1 italic">Notes: {b.production_notes}</p>}
-              <Button size="sm" className="mt-3 rounded-full bg-[#3B5249] text-white text-xs" onClick={() => { setSelected(b); setUploadLink(b.raw_footage_link || ""); setShowUpload(true); }} data-testid={`upload-${b.id}`}><Upload className="w-3 h-3 mr-1"/>Upload Footage Link</Button>
-            </div>
-          ))}</div>}
-
-          {done.length > 0 && <><h3 className="font-heading text-base font-medium mb-3">Completed</h3>
-          <div className="space-y-2 pb-20">{done.map(b => (
-            <div key={b.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3">
-              <div className="flex justify-between"><p className="font-medium text-sm">{b.title}</p><Badge className="bg-green-100 text-green-800 text-[9px]">DONE</Badge></div>
-              {b.raw_footage_link && <a href={b.raw_footage_link} target="_blank" rel="noreferrer" className="text-xs text-[#3B5249] underline mt-1 inline-flex items-center"><Link className="w-3 h-3 mr-1"/>Footage</a>}
-            </div>
-          ))}</div></>}
+      <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+          <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Videographer - {user.name}</p></div>
+          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1" />Logout</Button>
         </div>
       </div>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4">
+        <RoleGuidelines role="videographer" />
+        <div className="grid grid-cols-3 gap-3 mb-6">
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><Video className="w-5 h-5 mx-auto mb-1 text-[#D4A373]" /><p className="font-heading text-xl font-bold">{pending.length}</p><p className="text-[10px] text-[#59615D] uppercase">Pending Shoots</p></div>
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><Upload className="w-5 h-5 mx-auto mb-1 text-[#6B8E6B]" /><p className="font-heading text-xl font-bold">{completed.length}</p><p className="text-[10px] text-[#59615D] uppercase">Uploaded</p></div>
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><Film className="w-5 h-5 mx-auto mb-1 text-[#3B5249]" /><p className="font-heading text-xl font-bold">{allTasks.length}</p><p className="text-[10px] text-[#59615D] uppercase">Total Tasks</p></div>
+        </div>
 
-      <Dialog open={showUpload} onOpenChange={setShowUpload}><DialogContent className="rounded-2xl" data-testid="upload-dialog"><DialogHeader><DialogTitle className="font-heading">Upload Footage Link</DialogTitle></DialogHeader>
+        <Tabs defaultValue="pending" className="space-y-4">
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1"><TabsTrigger value="pending" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Pending ({pending.length})</TabsTrigger><TabsTrigger value="completed" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Completed ({completed.length})</TabsTrigger></TabsList>
+          {["pending", "completed"].map(tab => (
+            <TabsContent key={tab} value={tab}>
+              {(tab === "pending" ? pending : completed).length === 0 ? <p className="text-center py-8 text-[#59615D] text-sm">{tab === "pending" ? "No pending shoots" : "No completed shoots"}</p> :
+                <div className="space-y-3">{(tab === "pending" ? pending : completed).map(t => (
+                  <div key={t.id} className="bg-white rounded-xl border border-[#E5E3DB] p-4">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1"><p className="font-heading font-medium text-sm">{t.title || t.name}</p>{t.priority && <Badge className={`text-[8px] ${PRIORITY_COLORS[t.priority]}`}>{t.priority}</Badge>}</div>
+                        {t.pillar_title && <p className="text-[10px] text-[#A66E4E]">Pillar: {t.pillar_title}</p>}
+                        {t.script_text && <p className="text-xs text-[#59615D] mt-1 line-clamp-3">{t.script_text}</p>}
+                        {t.content && <p className="text-xs text-[#59615D] mt-1">{t.content}</p>}
+                        {t.video_link && <a href={t.video_link} target="_blank" rel="noreferrer" className="text-xs text-[#3B5249] underline flex items-center gap-1 mt-1"><Link className="w-3 h-3" />{t.video_link}</a>}
+                      </div>
+                      {tab === "pending" && <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-[10px]" onClick={() => { setSelectedBrief(t); setVideoLink(""); setShowUpload(true); }}><Upload className="w-3 h-3 mr-1" />Upload</Button>}
+                    </div>
+                  </div>
+                ))}</div>}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </div>
+
+      <Dialog open={showUpload} onOpenChange={setShowUpload}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Upload Video Link</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs"><p className="font-medium">{selected?.title}</p><p className="text-[#59615D]">{selected?.content_type}</p></div>
-          <div><Label className="text-xs font-medium">Drive / YouTube Link</Label><Input value={uploadLink} onChange={e => setUploadLink(e.target.value)} placeholder="https://drive.google.com/..." className="rounded-xl" data-testid="footage-link-input"/></div>
-          <Button onClick={handleUpload} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-footage-btn">Upload & Notify</Button>
+          <p className="text-sm font-medium">{selectedBrief?.title || selectedBrief?.name}</p>
+          <div><Label className="text-xs">Video Link (Google Drive/YouTube)</Label><Input value={videoLink} onChange={e => setVideoLink(e.target.value)} placeholder="https://drive.google.com/..." className="rounded-xl" /></div>
+          <Button onClick={uploadLink} className="w-full rounded-full bg-[#3B5249] text-white">Upload Link</Button>
         </div>
       </DialogContent></Dialog>
     </div>
