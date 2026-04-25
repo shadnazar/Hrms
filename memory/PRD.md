@@ -102,3 +102,40 @@ React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI + SMTP
 ## Passwords
 - Delete operations: XYCDF6F@123
 - Hard Reset: AMVPA2478F@123 (48hr delay)
+
+
+## What's Been Implemented (Iteration 9 — Apr 2026)
+
+### Batch 1 Complete: P0 fixes & broken connections
+- Content Developer login fixed (seed drops legacy collections; force-creates contentdev@celestaglow.com)
+- Deleted dead dashboards: EditorDashboard.js, VideographerDashboard.js, GraphicDesignerDashboard.js
+- HR Complaints tab restored to TabsList (was broken)
+- SM "Today Hire" tab wired to real telecaller candidates (backend filtered)
+- DM "New Hiring" tab wired to real agent candidates
+- Content Strategist hardcoded videographer/editor → uses content_developer dropdown
+- New reusable components: MonthFilter.js + AttendanceCheckIn.js
+- Backend new endpoints: /attendance/check-in, /check-out, /today; /hiring/candidates role-filtered; /call-logs/all unified; PUT/DELETE /campaigns; PUT /campaign-leads
+- HR: Today's attendance summary cards (Present/Half/Absent/Leave) + unified Call Logs tab
+- All 15 dashboards: AttendanceCheckIn in header
+- SM/DM/Finance dashboards: MonthFilter integrated
+- Digital Marketing: campaign edit/delete + lead status updates
+
+### Test Results (iteration 9)
+- Backend: 27/27 pytest passed (100%)
+- Frontend: 15/15 dashboards load (after testing-agent fixed compile error in SocialMediaDashboard)
+
+## Still Pending — Per-Dashboard Feature Gaps (Backlog)
+- HR: Leave Balance, Birthday/Anniversary reminders, Resignation tracking, Document PDF/preview
+- Finance: GST/Tax, Bank reconciliation, Vendor ledger, Excel/PDF export
+- Inventory: Stock-level mgmt, low-stock alerts, PO/Vendor, Returns/RTO
+- Digital Marketing: Platform breakdown, CPL/ROI/CTR, ad-spend tracking
+- Social Media: Content calendar, Influencer add/edit, post analytics, competitor tracking
+- Content Developer: Today's Shoot Plan, deadline tracker, file upload, feedback loop, portfolio
+- Content Strategist: content pillar visibility, history archive
+- Telecaller: targets, leaderboard, customer history search, bulk CSV import
+- Agent: leaderboard, targets, customer history, GPS check-in
+- Global: CLV tracking, leaderboards, notification bell, activity feed, global search, CSV export
+
+## Skipped (per user instruction)
+- server.py refactor
+- WhatsApp OpenClaw integration

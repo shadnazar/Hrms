@@ -134,7 +134,7 @@ export default function ManagerDashboard() {
         </div>
         <Tabs defaultValue="orders" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
-            {[{v:"orders",l:"Orders"},{v:"agents",l:"Agents"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"hiring",l:"New Hiring"},{v:"regions",l:"Regions"},{v:"products",l:"Products"},{v:"tasks",l:"Tasks"},{v:"funds",l:"Fund Req"},{v:"commissions",l:"Commissions"}].map(t=>(
+            {[{v:"orders",l:"Orders"},{v:"agents",l:"Agents"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"hiring",l:`Hiring (${agentCandidates.length})`},{v:"calllogs",l:`Call Logs (${filteredCallLogs.length})`},{v:"regions",l:"Regions"},{v:"products",l:"Products"},{v:"tasks",l:"Tasks"},{v:"funds",l:"Fund Req"},{v:"commissions",l:"Commissions"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
