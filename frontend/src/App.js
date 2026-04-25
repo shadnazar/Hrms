@@ -1,23 +1,25 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import axios from "axios";
 import UniversalLogin from "@/pages/UniversalLogin";
-import TelecallerDashboard from "@/pages/TelecallerDashboard";
-import ManagerDashboard from "@/pages/ManagerDashboard";
-import AgentPortal from "@/pages/AgentPortal";
-import AdminCRMPanel from "@/pages/AdminCRMPanel";
-import SalesManagerDashboard from "@/pages/SalesManagerDashboard";
-import FinanceManagerDashboard from "@/pages/FinanceManagerDashboard";
-import HRManagerDashboard from "@/pages/HRManagerDashboard";
-import SocialMediaDashboard from "@/pages/SocialMediaDashboard";
-import InHouseTelecallerDashboard from "@/pages/InHouseTelecallerDashboard";
-import ContentStrategistDashboard from "@/pages/ContentStrategistDashboard";
-import ContentDeveloperDashboard from "@/pages/ContentDeveloperDashboard";
-import AssistantManagerDashboard from "@/pages/AssistantManagerDashboard";
-import InventoryManagerDashboard from "@/pages/InventoryManagerDashboard";
-import DigitalMarketingDashboard from "@/pages/DigitalMarketingDashboard";
-import "@/App.css";
+
+const TelecallerDashboard = React.lazy(() => import("@/pages/TelecallerDashboard"));
+const ManagerDashboard = React.lazy(() => import("@/pages/ManagerDashboard"));
+const AgentPortal = React.lazy(() => import("@/pages/AgentPortal"));
+const AdminCRMPanel = React.lazy(() => import("@/pages/AdminCRMPanel"));
+const SalesManagerDashboard = React.lazy(() => import("@/pages/SalesManagerDashboard"));
+const FinanceManagerDashboard = React.lazy(() => import("@/pages/FinanceManagerDashboard"));
+const HRManagerDashboard = React.lazy(() => import("@/pages/HRManagerDashboard"));
+const SocialMediaDashboard = React.lazy(() => import("@/pages/SocialMediaDashboard"));
+const InHouseTelecallerDashboard = React.lazy(() => import("@/pages/InHouseTelecallerDashboard"));
+const ContentStrategistDashboard = React.lazy(() => import("@/pages/ContentStrategistDashboard"));
+const ContentDeveloperDashboard = React.lazy(() => import("@/pages/ContentDeveloperDashboard"));
+const AssistantManagerDashboard = React.lazy(() => import("@/pages/AssistantManagerDashboard"));
+const InventoryManagerDashboard = React.lazy(() => import("@/pages/InventoryManagerDashboard"));
+const DigitalMarketingDashboard = React.lazy(() => import("@/pages/DigitalMarketingDashboard"));
+
+const Loader = () => <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><div className="w-8 h-8 border-2 border-[#3B5249] border-t-transparent rounded-full animate-spin"/></div>;
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
 axios.interceptors.request.use((config) => {
@@ -52,6 +54,7 @@ function App() {
   useHideBadge();
   return (
     <BrowserRouter>
+      <Suspense fallback={<Loader />}>
       <Routes>
         <Route path="/login" element={<UniversalLogin />} />
         <Route path="/telecaller" element={<ProtectedRoute allowedRoles={["telecaller"]}><TelecallerDashboard /></ProtectedRoute>} />
@@ -71,6 +74,7 @@ function App() {
         <Route path="/digital-marketing" element={<ProtectedRoute allowedRoles={["digital_marketing_manager"]}><DigitalMarketingDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
+      </Suspense>
       <Toaster richColors position="top-right" />
     </BrowserRouter>
   );
