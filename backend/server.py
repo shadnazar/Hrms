@@ -2813,8 +2813,14 @@ async def create_campaign(data: dict, current_user: dict = Depends(get_current_u
     if current_user['role'] not in ['admin', 'digital_marketing_manager']:
         raise HTTPException(status_code=403)
     camp = {"id": f"camp-{uuid.uuid4().hex[:8]}", "name": data.get("name",""), "manager": data.get("manager",""),
-            "objective": data.get("objective",""), "budget": data.get("budget",0),
-            "leads_generated": 0, "website_purchases": 0, "conversions": 0,
+            "objective": data.get("objective","leads"), "budget": float(data.get("budget",0) or 0),
+            "platform": data.get("platform","meta"),  # meta | google | other
+            "sub_platform": data.get("sub_platform",""),  # facebook | instagram | whatsapp | google_search | google_display | youtube
+            "ad_type": data.get("ad_type",""),  # image | video | carousel | reel | story | search | display
+            "audience": data.get("audience",""), "start_date": data.get("start_date",""),
+            "end_date": data.get("end_date",""),
+            "leads_count": 0, "impressions": 0, "messages": 0, "clicks": 0,
+            "spend": 0, "conversions": 0, "leads_generated": 0, "website_purchases": 0,
             "status": data.get("status","running"),
             "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
     await db.campaigns.insert_one(camp); camp.pop("_id", None)
@@ -3165,6 +3171,9 @@ async def list_content_devs(current_user: dict = Depends(get_current_user)):
 @api_router.post("/campaigns/{cid}/daily-metrics")
 async def add_daily_metric(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    # Validate campaign exists
+    campaign = await db.campaigns.find_one({"id": cid}, {"_id": 0})
+    if not campaign: raise HTTPException(status_code=404, detail="Campaign not found")
     metric_date = data.get("date", date.today().isoformat())
     # Upsert per (campaign_id, date)
     rec = {"id": f"dm-{uuid.uuid4().hex[:8]}", "campaign_id": cid,
@@ -3207,6 +3216,75 @@ async def get_daily_metrics(cid: str, current_user: dict = Depends(get_current_u
               "ctr": round((sum(r['clicks'] for r in rows) / sum(r['impressions'] for r in rows) * 100), 2) if sum(r['impressions'] for r in rows) else 0,
               "cpl": round(sum(r['spend'] for r in rows) / sum(r['leads'] for r in rows), 2) if sum(r['leads'] for r in rows) else 0}
     return {"metrics": rows, "totals": totals}
+
+@api_router.post("/campaigns/quick-update")
+async def quick_update_metrics(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    metric_date = data.get("date", date.today().isoformat())
+    updates = data.get("updates", [])  # [{campaign_id, leads, impressions, messages, clicks, spend, conversions}]
+    saved = 0
+    for u in updates:
+        cid = u.get("campaign_id")
+        if not cid: continue
+        campaign = await db.campaigns.find_one({"id": cid}, {"_id": 0})
+        if not campaign: continue
+        rec = {"id": f"dm-{uuid.uuid4().hex[:8]}", "campaign_id": cid, "date": metric_date,
+               "leads": int(u.get("leads", 0)), "impressions": int(u.get("impressions", 0)),
+               "messages": int(u.get("messages", 0)), "clicks": int(u.get("clicks", 0)),
+               "spend": float(u.get("spend", 0)), "conversions": int(u.get("conversions", 0)),
+               "reach": int(u.get("reach", 0)), "engagement": int(u.get("engagement", 0)),
+               "notes": u.get("notes", ""),
+               "logged_by": current_user['id'], "logged_by_name": current_user.get('name',''),
+               "created_at": datetime.now(timezone.utc).isoformat()}
+        await db.campaign_daily_metrics.update_one({"campaign_id": cid, "date": metric_date},
+                                                   {"$set": rec}, upsert=True)
+        # Roll up
+        pipeline = [{"$match": {"campaign_id": cid}},
+                    {"$group": {"_id": "$campaign_id",
+                                "total_leads": {"$sum": "$leads"},
+                                "total_impressions": {"$sum": "$impressions"},
+                                "total_messages": {"$sum": "$messages"},
+                                "total_clicks": {"$sum": "$clicks"},
+                                "total_spend": {"$sum": "$spend"},
+                                "total_conversions": {"$sum": "$conversions"}}}]
+        agg = await db.campaign_daily_metrics.aggregate(pipeline).to_list(1)
+        if agg:
+            a = agg[0]
+            await db.campaigns.update_one({"id": cid}, {"$set": {
+                "leads_count": a['total_leads'], "impressions": a['total_impressions'],
+                "messages": a['total_messages'], "clicks": a['total_clicks'],
+                "spend": a['total_spend'], "conversions": a['total_conversions']}})
+        saved += 1
+    return {"saved": saved, "date": metric_date}
+
+# Aggregate metrics for dashboard overview (today, last 7 days)
+@api_router.get("/campaigns/overview")
+async def campaigns_overview(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    today = date.today().isoformat()
+    last_7 = [(date.today() - timedelta(days=i)).isoformat() for i in range(7)]
+    today_metrics = await db.campaign_daily_metrics.find({"date": today}, {"_id": 0}).to_list(500)
+    week_metrics = await db.campaign_daily_metrics.find({"date": {"$in": last_7}}, {"_id": 0}).to_list(2000)
+    def sum_field(lst, f): return sum((x.get(f, 0) or 0) for x in lst)
+    today_t = {"leads": sum_field(today_metrics, "leads"),
+               "impressions": sum_field(today_metrics, "impressions"),
+               "messages": sum_field(today_metrics, "messages"),
+               "spend": round(sum_field(today_metrics, "spend"), 2),
+               "conversions": sum_field(today_metrics, "conversions")}
+    week_t = {"leads": sum_field(week_metrics, "leads"),
+              "impressions": sum_field(week_metrics, "impressions"),
+              "messages": sum_field(week_metrics, "messages"),
+              "spend": round(sum_field(week_metrics, "spend"), 2),
+              "conversions": sum_field(week_metrics, "conversions")}
+    week_t["cpl"] = round(week_t["spend"] / week_t["leads"], 2) if week_t["leads"] else 0
+    # Per-day chart for last 7 days
+    daily_chart = []
+    for d in reversed(last_7):
+        day_rows = [m for m in week_metrics if m["date"] == d]
+        daily_chart.append({"date": d, "leads": sum_field(day_rows,"leads"),
+                            "spend": round(sum_field(day_rows,"spend"), 2),
+                            "messages": sum_field(day_rows,"messages")})
+    return {"today": today_t, "week": week_t, "chart": daily_chart}
 
 # Group all campaigns by platform (Meta/Google/etc.)
 @api_router.get("/campaigns/by-platform")

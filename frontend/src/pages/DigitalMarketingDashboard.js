@@ -4,273 +4,477 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LogOut, Loader2, Megaphone, Users, TrendingUp, Target, Plus } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { LogOut, Loader2, Plus, TrendingUp, Target, Eye, MessageSquare, IndianRupee } from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, BarChart, Bar, Legend, CartesianGrid } from "recharts";
 import RoleGuidelines from "../components/RoleGuidelines";
-import MonthFilter, { filterByMonth } from "../components/MonthFilter";
+import MonthFilter from "../components/MonthFilter";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
 import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
-const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
+
+// Sub-platforms grouped under Meta vs Google
+const META_SUBS = [
+  { v: "facebook", l: "Facebook Ads" },
+  { v: "instagram", l: "Instagram Ads" },
+  { v: "whatsapp", l: "WhatsApp Ads" },
+];
+const GOOGLE_SUBS = [
+  { v: "google_search", l: "Google Search" },
+  { v: "google_display", l: "Google Display" },
+  { v: "youtube", l: "YouTube Ads" },
+];
+
+const platformLabel = (p) => p === "meta" ? "📘 Meta" : p === "google" ? "🔴 Google" : p?.toUpperCase() || "OTHER";
 
 export default function DigitalMarketingDashboard() {
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const [user] = useState(() => JSON.parse(localStorage.getItem("user") || "{}"));
+  const [loading, setLoading] = useState(true);
+
   const [campaigns, setCampaigns] = useState([]);
   const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showCampaign, setShowCampaign] = useState(false);
-  const [showLead, setShowLead] = useState(false);
-  const [campForm, setCampForm] = useState({name:"",manager:"",objective:"",budget:0,status:"running",platform:"facebook"});
-  const [analytics, setAnalytics] = useState({platforms:[],summary:{}});
+  const [overview, setOverview] = useState({ today: {}, week: {}, chart: [] });
   const [platformGroups, setPlatformGroups] = useState([]);
-  const [metricsCampaign, setMetricsCampaign] = useState(null);
-  const [metricsList, setMetricsList] = useState([]);
-  const [metricsTotals, setMetricsTotals] = useState({});
-  const [showMetric, setShowMetric] = useState(false);
-  const [metricForm, setMetricForm] = useState({date:new Date().toISOString().slice(0,10),leads:0,impressions:0,messages:0,clicks:0,spend:0,conversions:0,reach:0,engagement:0,notes:""});
-  const [leadForm, setLeadForm] = useState({campaign_id:"",name:"",phone:"",email:"",type:"customer",department:"sales_manager",notes:""});
-  const [month, setMonth] = useState((new Date().getMonth()+1).toString());
-  const [year, setYear] = useState(new Date().getFullYear().toString());
+  const [todayUpdate, setTodayUpdate] = useState({}); // { campaignId: {leads, impressions, messages, clicks, spend, conversions} }
 
-  const updateLeadStatus = async (lid, status) => { try { await axios.put(`${API}/campaign-leads/${lid}`,{status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
-  const updateCampaignStatus = async (cid, status) => { try { await axios.put(`${API}/campaigns/${cid}`,{status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
-  const deleteCampaign = async (cid) => { if(!window.confirm("Delete?"))return; try { await axios.delete(`${API}/campaigns/${cid}`); toast.success("Deleted"); fetchData(); } catch { toast.error("Failed"); } };
+  const [showCampaign, setShowCampaign] = useState(false);
+  const [editingCamp, setEditingCamp] = useState(null);
+  const [campForm, setCampForm] = useState({
+    name: "", platform: "meta", sub_platform: "facebook", ad_type: "image",
+    objective: "leads", audience: "", budget: 0, start_date: "", end_date: "", status: "running"
+  });
+
+  const [activeTab, setActiveTab] = useState("today");
 
   const fetchData = useCallback(async () => {
     try {
-      const [c, l, a, p] = await Promise.all([
-        axios.get(`${API}/campaigns`).catch(()=>({data:{campaigns:[]}})),
-        axios.get(`${API}/campaign-leads`).catch(()=>({data:{leads:[]}})),
-        axios.get(`${API}/campaigns/analytics`).catch(()=>({data:{platforms:[],summary:{}}})),
-        axios.get(`${API}/campaigns/by-platform`).catch(()=>({data:{groups:[]}}))
+      const [c, l, ov, pg] = await Promise.all([
+        axios.get(`${API}/campaigns`).catch(() => ({ data: { campaigns: [] } })),
+        axios.get(`${API}/campaign-leads`).catch(() => ({ data: { leads: [] } })),
+        axios.get(`${API}/campaigns/overview`).catch(() => ({ data: { today: {}, week: {}, chart: [] } })),
+        axios.get(`${API}/campaigns/by-platform`).catch(() => ({ data: { groups: [] } })),
       ]);
-      setCampaigns(c.data.campaigns||[]); setLeads(l.data.leads||[]); setAnalytics(a.data);
-      setPlatformGroups(p.data.groups||[]);
-    } catch {}
-
-    const loadMetricsForCampaign = async (camp) => {
-      setMetricsCampaign(camp);
-      try {
-        const r = await axios.get(`${API}/campaigns/${camp.id}/daily-metrics`);
-        setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{});
-      } catch {}
-    };
-    window.__dmLoadMetrics = loadMetricsForCampaign;
+      setCampaigns(c.data.campaigns || []);
+      setLeads(l.data.leads || []);
+      setOverview(ov.data);
+      setPlatformGroups(pg.data.groups || []);
+    } catch (e) { console.error(e); }
     setLoading(false);
   }, []);
+
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const createCampaign = async () => {
+  const submitCampaign = async () => {
     if (!campForm.name) return toast.error("Name required");
-    try { await axios.post(`${API}/campaigns`, campForm); toast.success("Campaign created!"); setShowCampaign(false); setCampForm({name:"",manager:"",objective:"",budget:0,status:"running"}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); }
+    try {
+      if (editingCamp) {
+        await axios.put(`${API}/campaigns/${editingCamp.id}`, campForm);
+        toast.success("Updated");
+      } else {
+        await axios.post(`${API}/campaigns`, campForm);
+        toast.success("Created");
+      }
+      setShowCampaign(false); setEditingCamp(null);
+      setCampForm({ name: "", platform: "meta", sub_platform: "facebook", ad_type: "image", objective: "leads", audience: "", budget: 0, start_date: "", end_date: "", status: "running" });
+      fetchData();
+    } catch { toast.error("Failed"); }
   };
-  const createLead = async () => {
-    if (!leadForm.name) return toast.error("Name required");
-    try { await axios.post(`${API}/campaign-leads`, leadForm); toast.success("Lead added!"); setShowLead(false); setLeadForm({campaign_id:"",name:"",phone:"",email:"",type:"customer",department:"sales_manager",notes:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); }
+
+  const deleteCampaign = async (cid) => {
+    if (!window.confirm("Delete campaign?")) return;
+    try { await axios.delete(`${API}/campaigns/${cid}`); toast.success("Deleted"); fetchData(); }
+    catch { toast.error("Failed"); }
+  };
+
+  const submitTodayUpdate = async () => {
+    const updates = Object.entries(todayUpdate)
+      .filter(([_, v]) => v && (Number(v.leads) || Number(v.impressions) || Number(v.spend) || Number(v.messages)))
+      .map(([campaign_id, v]) => ({ campaign_id, ...v }));
+    if (updates.length === 0) return toast.error("Enter at least one metric");
+    try {
+      const r = await axios.post(`${API}/campaigns/quick-update`, { updates });
+      toast.success(`Saved ${r.data.saved} campaigns for ${r.data.date}`);
+      setTodayUpdate({});
+      fetchData();
+    } catch { toast.error("Failed"); }
+  };
+
+  const updateLeadStatus = async (lid, status) => {
+    try { await axios.put(`${API}/campaign-leads/${lid}`, { status }); toast.success("Updated"); fetchData(); }
+    catch { toast.error("Failed"); }
   };
 
   const logout = () => { localStorage.clear(); navigate("/login"); };
+
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
 
-  const totalLeads = leads.length;
-  const converted = leads.filter(l=>l.status==='converted').length;
-  const pending = leads.filter(l=>l.status==='new'||l.status==='pending').length;
-  const totalBudget = campaigns.reduce((s,c)=>s+(c.budget||0),0);
+  const runningCampaigns = campaigns.filter(c => c.status === "running");
+  const metaCampaigns = campaigns.filter(c => c.platform === "meta" || META_SUBS.some(s => s.v === c.platform));
+  const googleCampaigns = campaigns.filter(c => c.platform === "google" || GOOGLE_SUBS.some(s => s.v === c.platform));
+
+  const KPI = ({ label, value, accent }) => (
+    <div className="bg-white rounded-xl p-4 border border-[#E5E3DB]">
+      <p className="text-[10px] uppercase text-[#59615D] tracking-wide">{label}</p>
+      <p className={`font-heading text-2xl font-bold ${accent || "text-[#2C3531]"}`}>{value}</p>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-[#F9F8F6]" data-testid="digital-marketing-dashboard">
-      <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Digital Marketing - {user.name}</p></div>
-          <div className="flex items-center gap-2"><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
+    <div className="min-h-screen bg-[#F9F8F6]">
+      <div className="bg-white border-b border-[#E5E3DB] sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex justify-between items-center">
+          <div>
+            <h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1>
+            <p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Digital Marketing - {user.name}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <AttendanceCheckIn />
+            <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn">
+              <LogOut className="w-4 h-4 mr-1" />Logout
+            </Button>
+          </div>
         </div>
       </div>
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         <RoleGuidelines role="digital_marketing_manager" />
-        <MonthFilter month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Megaphone className="w-4 h-4 text-[#3B5249] mb-1"/><p className="font-heading text-xl font-bold">{campaigns.length}</p><p className="text-[10px] text-[#59615D] uppercase">Campaigns</p></div>
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Users className="w-4 h-4 text-[#D4A373] mb-1"/><p className="font-heading text-xl font-bold">{totalLeads}</p><p className="text-[10px] text-[#59615D] uppercase">Total Leads</p></div>
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><TrendingUp className="w-4 h-4 text-[#6B8E6B] mb-1"/><p className="font-heading text-xl font-bold">{converted}</p><p className="text-[10px] text-[#59615D] uppercase">Converted</p></div>
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Target className="w-4 h-4 text-[#A66E4E] mb-1"/><p className="font-heading text-xl font-bold">{pending}</p><p className="text-[10px] text-[#59615D] uppercase">Pending</p></div>
-          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><p className="font-heading text-xl font-bold">Rs.{totalBudget}</p><p className="text-[10px] text-[#59615D] uppercase">Budget</p></div>
+
+        {/* HERO KPI ROW */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+          <KPI label="Today's Leads" value={overview.today?.leads || 0} accent="text-[#6B8E6B]" />
+          <KPI label="Today's Impressions" value={overview.today?.impressions || 0} />
+          <KPI label="Today's Messages" value={overview.today?.messages || 0} accent="text-[#3B5249]" />
+          <KPI label="Today's Spend" value={`Rs.${overview.today?.spend || 0}`} accent="text-[#A66E4E]" />
+          <KPI label="Running Campaigns" value={runningCampaigns.length} accent="text-[#D4A373]" />
         </div>
 
-        <Tabs defaultValue="campaigns" className="space-y-4">
-          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
-            <TabsTrigger value="campaigns" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Campaigns</TabsTrigger>
-            <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Leads ({totalLeads})</TabsTrigger>
-            <TabsTrigger value="reports" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Reports</TabsTrigger>
-            <TabsTrigger value="analytics" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-analytics">Analytics</TabsTrigger>
-            <TabsTrigger value="metrics" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-metrics">Daily Metrics</TabsTrigger>
-            <TabsTrigger value="platforms" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-platforms">Meta vs Google</TabsTrigger>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 flex-wrap gap-1">
+            <TabsTrigger value="today" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-today">📝 Today's Update</TabsTrigger>
+            <TabsTrigger value="meta" className="rounded-full text-[11px] data-[state=active]:bg-blue-600 data-[state=active]:text-white px-3" data-testid="dm-tab-meta">📘 Meta ({metaCampaigns.length})</TabsTrigger>
+            <TabsTrigger value="google" className="rounded-full text-[11px] data-[state=active]:bg-red-600 data-[state=active]:text-white px-3" data-testid="dm-tab-google">🔴 Google ({googleCampaigns.length})</TabsTrigger>
+            <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-leads">Leads ({leads.length})</TabsTrigger>
+            <TabsTrigger value="performance" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-performance">📊 Performance</TabsTrigger>
           </TabsList>
 
-          {/* CAMPAIGNS */}
-          <TabsContent value="campaigns"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Campaigns</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCampaign(true)} data-testid="add-campaign-btn"><Plus className="w-3 h-3 mr-1"/>New Campaign</Button></div>
-            {campaigns.length===0?<p className="text-center py-8 text-[#59615D] text-sm">No campaigns yet</p>:
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{campaigns.map(c=>(
-              <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-4">
-                <div className="flex justify-between items-start mb-2"><p className="font-heading font-medium">{c.name}</p>
-                  <div className="flex gap-1 items-center">
-                    <Select value={c.status} onValueChange={v=>updateCampaignStatus(c.id,v)}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="running">Running</SelectItem><SelectItem value="paused">Paused</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent></Select>
-                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0 text-red-400" onClick={()=>deleteCampaign(c.id)}><span className="text-xs">×</span></Button>
-                  </div>
+          {/* ===== TODAY'S UPDATE — Quick batch entry across running campaigns ===== */}
+          <TabsContent value="today">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between items-center mb-3 flex-wrap gap-2">
+                <div>
+                  <h3 className="font-heading text-lg font-medium">Today's Numbers — {new Date().toISOString().slice(0, 10)}</h3>
+                  <p className="text-[11px] text-[#59615D]">Enter today's metrics across all running campaigns. Auto-saves to daily history.</p>
                 </div>
-                <p className="text-xs text-[#59615D] mb-2">{c.objective}</p>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Budget</p><p className="font-semibold text-xs">Rs.{c.budget}</p></div>
-                  <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Leads</p><p className="font-semibold text-xs">{c.leads_generated}</p></div>
-                  <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Conv.</p><p className="font-semibold text-xs">{c.conversions}</p></div>
+                <Button onClick={submitTodayUpdate} className="rounded-full bg-[#3B5249] text-white" data-testid="save-today-btn">
+                  💾 Save Today's Update ({Object.keys(todayUpdate).filter(k => todayUpdate[k]).length})
+                </Button>
+              </div>
+
+              {/* Trend chart */}
+              {(overview.chart || []).length > 0 && (
+                <div className="bg-[#F9F8F6] rounded-xl p-3 mb-4">
+                  <h4 className="text-xs font-medium mb-2 text-[#59615D]">7-Day Trend (Leads & Spend)</h4>
+                  <ResponsiveContainer width="100%" height={180}>
+                    <LineChart data={overview.chart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E3DB" />
+                      <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} fontSize={10} />
+                      <YAxis fontSize={10} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Line type="monotone" dataKey="leads" stroke="#6B8E6B" strokeWidth={2} name="Leads" />
+                      <Line type="monotone" dataKey="messages" stroke="#3B5249" strokeWidth={2} name="Messages" />
+                      <Line type="monotone" dataKey="spend" stroke="#A66E4E" strokeWidth={2} name="Spend (Rs.)" />
+                    </LineChart>
+                  </ResponsiveContainer>
                 </div>
-              </div>
-            ))}</div>}
-          </div></TabsContent>
+              )}
 
-          {/* LEADS */}
-          <TabsContent value="leads"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Campaign Leads ({totalLeads})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowLead(true)}><Plus className="w-3 h-3 mr-1"/>Add Lead</Button></div>
-            <div className="grid grid-cols-4 gap-3 mb-4">
-              {[{l:"SM Leads",v:leads.filter(l=>l.department==='sales_manager').length},{l:"DM Leads",v:leads.filter(l=>l.department==='district_manager').length},{l:"HR Leads",v:leads.filter(l=>l.department==='hr_manager'||l.department==='hiring').length},{l:"Converted",v:converted}].map((s,i)=>(
-                <div key={i} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">{s.l}</p><p className="font-heading text-lg font-bold">{s.v}</p></div>
-              ))}
+              {runningCampaigns.length === 0 ? (
+                <div className="text-center py-8 text-[#59615D]">
+                  <p className="text-sm">No running campaigns. Create one in Meta or Google tab.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-[#F9F8F6]">
+                        {["Campaign", "Platform", "Leads", "Impressions", "Messages", "Clicks", "Spend (Rs.)", "Conversions"].map(h => (
+                          <th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {runningCampaigns.map(c => {
+                        const v = todayUpdate[c.id] || {};
+                        const setVal = (k, val) => setTodayUpdate(s => ({ ...s, [c.id]: { ...s[c.id], [k]: val } }));
+                        return (
+                          <tr key={c.id} className="border-b border-[#E5E3DB]" data-testid={`today-row-${c.id}`}>
+                            <td className="p-2 font-medium">{c.name}</td>
+                            <td className="p-2"><Badge className={`text-[8px] capitalize ${c.platform === "meta" ? "bg-blue-100 text-blue-800" : c.platform === "google" ? "bg-red-100 text-red-800" : ""}`}>{c.platform}{c.sub_platform ? `/${c.sub_platform.replace("_", " ")}` : ""}</Badge></td>
+                            <td className="p-2"><Input type="number" value={v.leads || ""} onChange={e => setVal("leads", e.target.value)} placeholder="0" className="h-7 w-16 text-xs rounded-md" data-testid={`today-leads-${c.id}`} /></td>
+                            <td className="p-2"><Input type="number" value={v.impressions || ""} onChange={e => setVal("impressions", e.target.value)} placeholder="0" className="h-7 w-20 text-xs rounded-md" data-testid={`today-impr-${c.id}`} /></td>
+                            <td className="p-2"><Input type="number" value={v.messages || ""} onChange={e => setVal("messages", e.target.value)} placeholder="0" className="h-7 w-16 text-xs rounded-md" data-testid={`today-msg-${c.id}`} /></td>
+                            <td className="p-2"><Input type="number" value={v.clicks || ""} onChange={e => setVal("clicks", e.target.value)} placeholder="0" className="h-7 w-16 text-xs rounded-md" /></td>
+                            <td className="p-2"><Input type="number" value={v.spend || ""} onChange={e => setVal("spend", e.target.value)} placeholder="0" className="h-7 w-20 text-xs rounded-md" data-testid={`today-spend-${c.id}`} /></td>
+                            <td className="p-2"><Input type="number" value={v.conversions || ""} onChange={e => setVal("conversions", e.target.value)} placeholder="0" className="h-7 w-16 text-xs rounded-md" /></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-            {leads.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No leads</p>:
-            <div className="space-y-2">{leads.map(l=>(
-              <div key={l.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
-                <div><p className="font-medium text-xs">{l.name} <Badge variant="outline" className="text-[8px] capitalize">{l.type}</Badge></p><p className="text-[10px] text-[#59615D]">{l.phone} | Dept: {l.department?.replace(/_/g," ")}</p></div>
-                <Select value={l.status||'new'} onValueChange={v=>updateLeadStatus(l.id,v)}><SelectTrigger className="h-7 w-24 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="new">New</SelectItem><SelectItem value="contacted">Contacted</SelectItem><SelectItem value="converted">Converted</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
+          </TabsContent>
+
+          {/* ===== META CAMPAIGNS ===== */}
+          <TabsContent value="meta">
+            <div className="bg-white rounded-xl border-2 border-blue-200 p-5">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <div>
+                  <h3 className="font-heading text-lg font-medium text-blue-900">📘 Meta Campaigns (Facebook + Instagram + WhatsApp)</h3>
+                  <p className="text-[11px] text-[#59615D]">Manage campaigns running on Meta family of platforms</p>
+                </div>
+                <Button onClick={() => { setEditingCamp(null); setCampForm({ ...campForm, platform: "meta", sub_platform: "facebook" }); setShowCampaign(true); }} className="rounded-full bg-blue-600 text-white" data-testid="new-meta-btn">
+                  <Plus className="w-3 h-3 mr-1" />New Meta Campaign
+                </Button>
               </div>
-            ))}</div>}
-          </div></TabsContent>
-
-          {/* REPORTS */}
-          <TabsContent value="reports"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Performance Report</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Total Campaigns</p><p className="font-heading text-2xl font-bold">{campaigns.length}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Total Budget</p><p className="font-heading text-2xl font-bold">Rs.{totalBudget}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Total Leads</p><p className="font-heading text-2xl font-bold">{totalLeads}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-[10px] text-[#59615D] uppercase">Conversion Rate</p><p className="font-heading text-2xl font-bold">{totalLeads?Math.round(converted/totalLeads*100):0}%</p></div>
+              <PlatformBreakdown groups={platformGroups.filter(g => g.platform === "meta")} accent="blue" />
+              <CampaignList campaigns={metaCampaigns} accent="blue" onEdit={(c) => { setEditingCamp(c); setCampForm({ name: c.name || "", platform: c.platform || "meta", sub_platform: c.sub_platform || "facebook", ad_type: c.ad_type || "image", objective: c.objective || "leads", audience: c.audience || "", budget: c.budget || 0, start_date: c.start_date || "", end_date: c.end_date || "", status: c.status || "running" }); setShowCampaign(true); }} onDelete={deleteCampaign} />
             </div>
-            <h4 className="font-heading text-sm font-medium mb-2">Department Distribution</h4>
-            <div className="space-y-1">{["sales_manager","district_manager","hr_manager","hiring"].map(dept=>{const count=leads.filter(l=>l.department===dept).length;return count>0?(<div key={dept} className="flex justify-between items-center bg-[#F9F8F6] rounded-lg p-2"><span className="text-xs capitalize">{dept.replace(/_/g," ")}</span><span className="font-semibold text-xs">{count} leads</span></div>):null;})}</div>
-          </div></TabsContent>
+          </TabsContent>
 
-          {/* ANALYTICS */}
-          <TabsContent value="analytics"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Platform Analytics — CPL / Conversion Rate / Spend</h3>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Total Spend</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{analytics.summary?.total_spend||0}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Total Leads</p><p className="font-heading text-xl font-bold">{analytics.summary?.total_leads||0}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Conversions</p><p className="font-heading text-xl font-bold text-[#6B8E6B]">{analytics.summary?.total_conversions||0}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Overall CPL</p><p className="font-heading text-xl font-bold text-[#A66E4E]">Rs.{analytics.summary?.overall_cpl||0}</p></div>
-              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Overall CVR</p><p className="font-heading text-xl font-bold text-[#D4A373]">{analytics.summary?.overall_cvr||0}%</p></div>
-            </div>
-            {(analytics.platforms||[]).length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No platform data yet — add platform when creating campaigns</p> :
-              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Platform","Spend","Leads","Conversions","CPL","Conv. Rate"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
-                <tbody>{(analytics.platforms||[]).map(p=>(
-                  <tr key={p.platform} className="border-b" data-testid={`platform-${p.platform}`}><td className="p-2 font-medium capitalize">{p.platform}</td><td className="p-2">Rs.{p.spend}</td><td className="p-2">{p.leads}</td><td className="p-2">{p.conversions}</td><td className="p-2">Rs.{p.cpl}</td><td className="p-2">{p.conversion_rate}%</td></tr>
-                ))}</tbody></table></div>}
-          </div></TabsContent>
-
-          {/* DAILY METRICS — per campaign per day */}
-          <TabsContent value="metrics"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-3">Daily Metrics Tracker</h3>
-            <p className="text-[10px] text-[#59615D] mb-3">Pick a campaign, then log metrics per day (leads/impressions/messages/clicks/spend/conversions).</p>
-            <Select value={metricsCampaign?.id||""} onValueChange={async(v)=>{const c=campaigns.find(x=>x.id===v); if(c){setMetricsCampaign(c); try{const r=await axios.get(`${API}/campaigns/${v}/daily-metrics`); setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{});}catch{}}}}><SelectTrigger className="rounded-xl mb-3" data-testid="metrics-camp-select"><SelectValue placeholder="Select campaign"/></SelectTrigger><SelectContent>{campaigns.map(c=><SelectItem key={c.id} value={c.id}>{c.name} ({c.platform||'—'})</SelectItem>)}</SelectContent></Select>
-            {metricsCampaign && <>
-              <div className="flex justify-between items-center mb-3"><h4 className="font-medium text-sm">{metricsCampaign.name}</h4><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowMetric(true)} data-testid="add-metric-btn"><Plus className="w-3 h-3 mr-1"/>Log Today's Metrics</Button></div>
-              <div className="grid grid-cols-3 md:grid-cols-6 gap-2 mb-3">
-                {[{l:"Leads",v:metricsTotals.leads||0},{l:"Impressions",v:metricsTotals.impressions||0},{l:"Messages",v:metricsTotals.messages||0},{l:"Clicks",v:metricsTotals.clicks||0},{l:"Spend",v:`Rs.${metricsTotals.spend||0}`},{l:"Conversions",v:metricsTotals.conversions||0}].map(s=>(
-                  <div key={s.l} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] uppercase">{s.l}</p><p className="font-heading text-sm font-bold">{s.v}</p></div>
-                ))}
+          {/* ===== GOOGLE CAMPAIGNS ===== */}
+          <TabsContent value="google">
+            <div className="bg-white rounded-xl border-2 border-red-200 p-5">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <div>
+                  <h3 className="font-heading text-lg font-medium text-red-900">🔴 Google Campaigns (Search + Display + YouTube)</h3>
+                  <p className="text-[11px] text-[#59615D]">Manage campaigns running on Google Ads ecosystem</p>
+                </div>
+                <Button onClick={() => { setEditingCamp(null); setCampForm({ ...campForm, platform: "google", sub_platform: "google_search" }); setShowCampaign(true); }} className="rounded-full bg-red-600 text-white" data-testid="new-google-btn">
+                  <Plus className="w-3 h-3 mr-1" />New Google Campaign
+                </Button>
               </div>
-              <p className="text-[10px] text-[#A66E4E] mb-2">CTR: {metricsTotals.ctr||0}% | CPL: Rs.{metricsTotals.cpl||0}</p>
-              {metricsList.length===0?<p className="text-center py-4 text-[#59615D] text-sm">No daily metrics yet</p>:
-                <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Date","Leads","Impr","Msgs","Clicks","Spend","Conv"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
-                  <tbody>{metricsList.map(m=>(
-                    <tr key={m.id} className="border-b" data-testid={`metric-${m.date}`}><td className="p-2 font-medium">{m.date}</td><td className="p-2">{m.leads}</td><td className="p-2">{m.impressions}</td><td className="p-2">{m.messages}</td><td className="p-2">{m.clicks}</td><td className="p-2">Rs.{m.spend}</td><td className="p-2">{m.conversions}</td></tr>
-                  ))}</tbody></table></div>}
-            </>}
-          </div></TabsContent>
+              <PlatformBreakdown groups={platformGroups.filter(g => g.platform === "google")} accent="red" />
+              <CampaignList campaigns={googleCampaigns} accent="red" onEdit={(c) => { setEditingCamp(c); setCampForm({ name: c.name || "", platform: c.platform || "google", sub_platform: c.sub_platform || "google_search", ad_type: c.ad_type || "search", objective: c.objective || "leads", audience: c.audience || "", budget: c.budget || 0, start_date: c.start_date || "", end_date: c.end_date || "", status: c.status || "running" }); setShowCampaign(true); }} onDelete={deleteCampaign} />
+            </div>
+          </TabsContent>
 
-          {/* META vs GOOGLE GROUPED */}
-          <TabsContent value="platforms"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Campaigns by Platform Family (Meta / Google / Other)</h3>
-            {platformGroups.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No campaigns. Create campaign with platform set to FB/IG/Google/YouTube.</p>:
-              <div className="space-y-3">{platformGroups.map(g=>(
-                <div key={g.platform} className={`border-2 rounded-xl p-4 ${g.platform==='meta'?'border-blue-300 bg-blue-50':g.platform==='google'?'border-green-300 bg-green-50':'border-[#E5E3DB]'}`} data-testid={`platform-group-${g.platform}`}>
-                  <div className="flex justify-between items-center mb-3"><h4 className="font-heading text-base font-bold uppercase">{g.platform==='meta'?'📘 META (Facebook + Instagram + WhatsApp)':g.platform==='google'?'🔴 GOOGLE (Google Ads + YouTube)':g.platform.toUpperCase()}</h4><Badge className="text-[10px]">{g.campaigns.length} campaigns</Badge></div>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
-                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Spend</p><p className="font-heading text-base font-bold">Rs.{g.total_spend}</p></div>
-                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Leads</p><p className="font-heading text-base font-bold">{g.total_leads}</p></div>
-                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Impressions</p><p className="font-heading text-base font-bold">{g.total_impressions}</p></div>
-                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Messages</p><p className="font-heading text-base font-bold">{g.total_messages}</p></div>
-                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Conversions</p><p className="font-heading text-base font-bold">{g.total_conversions}</p></div>
-                  </div>
-                  <div className="space-y-1">{g.campaigns.map(c=>(
-                    <div key={c.id} className="flex justify-between items-center bg-white rounded-lg p-2 text-xs">
-                      <span><span className="font-medium">{c.name}</span> <Badge variant="outline" className="text-[8px] ml-1 capitalize">{c.platform}</Badge></span>
-                      <span className="text-[10px] text-[#59615D]">Budget: Rs.{c.budget||0} | Spend: Rs.{c.spend||0} | Leads: {c.leads_count||0}</span>
+          {/* ===== LEADS ===== */}
+          <TabsContent value="leads">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <h3 className="font-heading text-lg font-medium mb-4">Captured Leads ({leads.length})</h3>
+              {leads.length === 0 ? (
+                <p className="text-center py-6 text-[#59615D] text-sm">No leads yet. Leads from campaigns will appear here.</p>
+              ) : (
+                <div className="space-y-2">
+                  {leads.map(l => (
+                    <div key={l.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center" data-testid={`lead-${l.id}`}>
+                      <div>
+                        <p className="font-medium text-xs">{l.name} <Badge variant="outline" className="text-[8px] capitalize ml-1">{l.type}</Badge></p>
+                        <p className="text-[10px] text-[#59615D]">{l.phone} | Forwarded to: {l.department?.replace(/_/g, " ")}</p>
+                      </div>
+                      <Select value={l.status || 'new'} onValueChange={v => updateLeadStatus(l.id, v)}>
+                        <SelectTrigger className="h-7 w-28 text-[9px] rounded-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>{["new", "contacted", "converted", "rejected"].map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent>
+                      </Select>
                     </div>
-                  ))}</div>
+                  ))}
                 </div>
-              ))}</div>}
-          </div></TabsContent>
+              )}
+            </div>
+          </TabsContent>
+
+          {/* ===== PERFORMANCE / COST ANALYSIS ===== */}
+          <TabsContent value="performance">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <h3 className="font-heading text-lg font-medium mb-4">📊 Cost Performance Analysis (7 Days)</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                <KPI label="Week Spend" value={`Rs.${overview.week?.spend || 0}`} accent="text-[#A66E4E]" />
+                <KPI label="Week Leads" value={overview.week?.leads || 0} accent="text-[#6B8E6B]" />
+                <KPI label="CPL (Cost / Lead)" value={`Rs.${overview.week?.cpl || 0}`} accent="text-[#3B5249]" />
+                <KPI label="Conversions" value={overview.week?.conversions || 0} accent="text-[#D4A373]" />
+              </div>
+              {(overview.chart || []).length > 0 && (
+                <div className="bg-[#F9F8F6] rounded-xl p-3 mb-4">
+                  <h4 className="text-xs font-medium mb-2 text-[#59615D]">Daily Spend vs Leads</h4>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={overview.chart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E3DB" />
+                      <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} fontSize={10} />
+                      <YAxis fontSize={10} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="leads" fill="#6B8E6B" name="Leads" />
+                      <Bar dataKey="spend" fill="#A66E4E" name="Spend (Rs.)" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              {/* Per-platform breakdown */}
+              <h4 className="font-heading text-sm font-medium mb-2">By Platform Family</h4>
+              {platformGroups.length === 0 ? (
+                <p className="text-center py-4 text-[#59615D] text-sm">No platform data</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-[#F9F8F6]">
+                        {["Platform", "Campaigns", "Spend", "Leads", "Impressions", "Messages", "Conversions", "CPL"].map(h => (
+                          <th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {platformGroups.map(g => (
+                        <tr key={g.platform} className="border-b" data-testid={`perf-${g.platform}`}>
+                          <td className="p-2 font-medium">{platformLabel(g.platform)}</td>
+                          <td className="p-2">{g.campaigns.length}</td>
+                          <td className="p-2 text-[#A66E4E]">Rs.{g.total_spend}</td>
+                          <td className="p-2 text-[#6B8E6B] font-bold">{g.total_leads}</td>
+                          <td className="p-2">{g.total_impressions}</td>
+                          <td className="p-2">{g.total_messages}</td>
+                          <td className="p-2">{g.total_conversions}</td>
+                          <td className="p-2 font-bold">Rs.{g.total_leads ? Math.round(g.total_spend / g.total_leads) : 0}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
 
-      {/* Metric Log Dialog */}
-      <Dialog open={showMetric} onOpenChange={setShowMetric}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="metric-dialog"><DialogHeader><DialogTitle className="font-heading">Log Daily Metrics — {metricsCampaign?.name}</DialogTitle></DialogHeader>
-        <div className="space-y-2">
-          <div><Label className="text-xs">Date</Label><Input type="date" value={metricForm.date} onChange={e=>setMetricForm(f=>({...f,date:e.target.value}))} className="rounded-xl" data-testid="metric-date-input"/></div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><Label className="text-xs">Leads</Label><Input type="number" value={metricForm.leads} onChange={e=>setMetricForm(f=>({...f,leads:e.target.value}))} className="rounded-xl" data-testid="metric-leads-input"/></div>
-            <div><Label className="text-xs">Impressions</Label><Input type="number" value={metricForm.impressions} onChange={e=>setMetricForm(f=>({...f,impressions:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Messages</Label><Input type="number" value={metricForm.messages} onChange={e=>setMetricForm(f=>({...f,messages:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Clicks</Label><Input type="number" value={metricForm.clicks} onChange={e=>setMetricForm(f=>({...f,clicks:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Spend (Rs.)</Label><Input type="number" value={metricForm.spend} onChange={e=>setMetricForm(f=>({...f,spend:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Conversions</Label><Input type="number" value={metricForm.conversions} onChange={e=>setMetricForm(f=>({...f,conversions:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Reach</Label><Input type="number" value={metricForm.reach} onChange={e=>setMetricForm(f=>({...f,reach:e.target.value}))} className="rounded-xl"/></div>
-            <div><Label className="text-xs">Engagement</Label><Input type="number" value={metricForm.engagement} onChange={e=>setMetricForm(f=>({...f,engagement:e.target.value}))} className="rounded-xl"/></div>
+      {/* CAMPAIGN DIALOG */}
+      <Dialog open={showCampaign} onOpenChange={setShowCampaign}>
+        <DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="campaign-dialog">
+          <DialogHeader><DialogTitle className="font-heading">{editingCamp ? "Edit" : "New"} Campaign</DialogTitle></DialogHeader>
+          <div className="space-y-2">
+            <Input placeholder="Campaign Name *" value={campForm.name} onChange={e => setCampForm(f => ({ ...f, name: e.target.value }))} className="rounded-xl" data-testid="camp-name-input" />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs">Platform Family *</Label>
+                <Select value={campForm.platform} onValueChange={v => setCampForm(f => ({ ...f, platform: v, sub_platform: v === "meta" ? "facebook" : v === "google" ? "google_search" : "" }))}>
+                  <SelectTrigger className="rounded-xl" data-testid="camp-platform-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="meta">📘 Meta (FB/IG/WA)</SelectItem>
+                    <SelectItem value="google">🔴 Google (Search/Display/YT)</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Sub-Platform</Label>
+                <Select value={campForm.sub_platform} onValueChange={v => setCampForm(f => ({ ...f, sub_platform: v }))}>
+                  <SelectTrigger className="rounded-xl"><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent>
+                    {(campForm.platform === "meta" ? META_SUBS : campForm.platform === "google" ? GOOGLE_SUBS : []).map(s => (
+                      <SelectItem key={s.v} value={s.v}>{s.l}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-xs">Ad Type</Label>
+                <Select value={campForm.ad_type} onValueChange={v => setCampForm(f => ({ ...f, ad_type: v }))}>
+                  <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+                  <SelectContent>{["image", "video", "carousel", "reel", "story", "search", "display", "shopping"].map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Objective</Label>
+                <Select value={campForm.objective} onValueChange={v => setCampForm(f => ({ ...f, objective: v }))}>
+                  <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+                  <SelectContent>{["leads", "conversions", "traffic", "engagement", "awareness", "messages", "sales"].map(o => <SelectItem key={o} value={o} className="capitalize">{o}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
+            <Input placeholder="Audience description (e.g., Women 25-45 Tier 1)" value={campForm.audience} onChange={e => setCampForm(f => ({ ...f, audience: e.target.value }))} className="rounded-xl" />
+            <div className="grid grid-cols-3 gap-2">
+              <div><Label className="text-xs">Budget (Rs.)</Label><Input type="number" value={campForm.budget} onChange={e => setCampForm(f => ({ ...f, budget: Number(e.target.value) }))} className="rounded-xl" /></div>
+              <div><Label className="text-xs">Start Date</Label><Input type="date" value={campForm.start_date} onChange={e => setCampForm(f => ({ ...f, start_date: e.target.value }))} className="rounded-xl" /></div>
+              <div><Label className="text-xs">End Date</Label><Input type="date" value={campForm.end_date} onChange={e => setCampForm(f => ({ ...f, end_date: e.target.value }))} className="rounded-xl" /></div>
+            </div>
+            <Select value={campForm.status} onValueChange={v => setCampForm(f => ({ ...f, status: v }))}>
+              <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+              <SelectContent>{["running", "paused", "completed", "draft"].map(s => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}</SelectContent>
+            </Select>
+            <Button onClick={submitCampaign} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="camp-submit">{editingCamp ? "Update" : "Create"}</Button>
           </div>
-          <Input placeholder="Notes" value={metricForm.notes} onChange={e=>setMetricForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/>
-          <Button onClick={async()=>{if(!metricsCampaign)return toast.error("Select campaign");try{await axios.post(`${API}/campaigns/${metricsCampaign.id}/daily-metrics`,metricForm); toast.success("Metrics logged"); setShowMetric(false); const r=await axios.get(`${API}/campaigns/${metricsCampaign.id}/daily-metrics`); setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="metric-submit">Save Metrics</Button>
-        </div>
-      </DialogContent></Dialog>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
 
-      {/* CREATE CAMPAIGN */}
-      <Dialog open={showCampaign} onOpenChange={setShowCampaign}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">New Campaign</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div><Label className="text-xs">Campaign Name</Label><Input value={campForm.name} onChange={e=>setCampForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="campaign-name-input"/></div>
-          <div><Label className="text-xs">Manager</Label><Input value={campForm.manager} onChange={e=>setCampForm(f=>({...f,manager:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs">Objective</Label><Textarea value={campForm.objective} onChange={e=>setCampForm(f=>({...f,objective:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs">Platform</Label><Select value={campForm.platform} onValueChange={v=>setCampForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl" data-testid="campaign-platform-select"><SelectValue/></SelectTrigger><SelectContent>{["facebook","instagram","google","youtube","linkedin","whatsapp","other"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label className="text-xs">Budget (Rs.)</Label><Input type="number" value={campForm.budget} onChange={e=>setCampForm(f=>({...f,budget:Number(e.target.value)}))} className="rounded-xl"/></div>
-          <Button onClick={createCampaign} className="w-full rounded-full bg-[#3B5249] text-white">Create Campaign</Button>
-        </div>
-      </DialogContent></Dialog>
+// ----- helper sub-components -----
+function PlatformBreakdown({ groups, accent }) {
+  if (!groups || groups.length === 0) return null;
+  const g = groups[0];
+  return (
+    <div className={`grid grid-cols-2 md:grid-cols-5 gap-2 mb-4 p-3 rounded-xl ${accent === "blue" ? "bg-blue-50" : "bg-red-50"}`}>
+      <div className="bg-white rounded-lg p-2 text-center"><p className="text-[9px] uppercase">Spend</p><p className="font-heading text-base font-bold">Rs.{g.total_spend}</p></div>
+      <div className="bg-white rounded-lg p-2 text-center"><p className="text-[9px] uppercase">Leads</p><p className="font-heading text-base font-bold text-[#6B8E6B]">{g.total_leads}</p></div>
+      <div className="bg-white rounded-lg p-2 text-center"><p className="text-[9px] uppercase">Impressions</p><p className="font-heading text-base font-bold">{g.total_impressions}</p></div>
+      <div className="bg-white rounded-lg p-2 text-center"><p className="text-[9px] uppercase">Messages</p><p className="font-heading text-base font-bold">{g.total_messages}</p></div>
+      <div className="bg-white rounded-lg p-2 text-center"><p className="text-[9px] uppercase">CPL</p><p className="font-heading text-base font-bold">Rs.{g.total_leads ? Math.round(g.total_spend / g.total_leads) : 0}</p></div>
+    </div>
+  );
+}
 
-      {/* ADD LEAD */}
-      <Dialog open={showLead} onOpenChange={setShowLead}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Campaign Lead</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div><Label className="text-xs">Campaign</Label><Select value={leadForm.campaign_id} onValueChange={v=>setLeadForm(f=>({...f,campaign_id:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select campaign"/></SelectTrigger><SelectContent>{campaigns.map(c=><SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label className="text-xs">Name</Label><Input value={leadForm.name} onChange={e=>setLeadForm(f=>({...f,name:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs">Phone</Label><Input value={leadForm.phone} onChange={e=>setLeadForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/></div>
-          <div><Label className="text-xs">Type</Label><Select value={leadForm.type} onValueChange={v=>setLeadForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="customer">Customer Lead</SelectItem><SelectItem value="hiring">Hiring Lead</SelectItem></SelectContent></Select></div>
-          <div><Label className="text-xs">Send to Department</Label><Select value={leadForm.department} onValueChange={v=>setLeadForm(f=>({...f,department:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="sales_manager">Sales Manager</SelectItem><SelectItem value="district_manager">District Manager</SelectItem><SelectItem value="hr_manager">HR Manager</SelectItem><SelectItem value="hiring">Hiring</SelectItem></SelectContent></Select></div>
-          <Button onClick={createLead} className="w-full rounded-full bg-[#3B5249] text-white">Add Lead</Button>
-        </div>
-      </DialogContent></Dialog>
+function CampaignList({ campaigns, accent, onEdit, onDelete }) {
+  if (campaigns.length === 0) {
+    return <p className="text-center py-6 text-[#59615D] text-sm">No campaigns yet. Click "New {accent === "blue" ? "Meta" : "Google"} Campaign" to start.</p>;
+  }
+  const accentClass = accent === "blue" ? "border-blue-300" : "border-red-300";
+  return (
+    <div className="space-y-2">
+      {campaigns.map(c => {
+        const cpl = c.leads_count ? Math.round((c.spend || 0) / c.leads_count) : 0;
+        const ctr = c.impressions ? ((c.clicks || 0) / c.impressions * 100).toFixed(2) : 0;
+        return (
+          <div key={c.id} className={`border-2 ${accentClass} rounded-xl p-3 bg-white`} data-testid={`camp-${c.id}`}>
+            <div className="flex justify-between items-start gap-2 flex-wrap">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-medium text-sm">{c.name}</p>
+                  {c.sub_platform && <Badge variant="outline" className="text-[8px] capitalize">{c.sub_platform.replace(/_/g, " ")}</Badge>}
+                  {c.ad_type && <Badge variant="outline" className="text-[8px] capitalize">{c.ad_type}</Badge>}
+                  <Badge className={`text-[8px] ${c.status === "running" ? "bg-green-100 text-green-800" : c.status === "paused" ? "bg-yellow-100 text-yellow-800" : "bg-gray-100 text-gray-800"}`}>{c.status}</Badge>
+                </div>
+                {c.audience && <p className="text-[10px] text-[#59615D]">🎯 {c.audience}</p>}
+                <p className="text-[10px] text-[#59615D]">Budget: Rs.{c.budget || 0} | Spent: Rs.{c.spend || 0} | Objective: {c.objective}</p>
+              </div>
+              <div className="flex gap-1">
+                <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6" onClick={() => onEdit(c)} data-testid={`edit-camp-${c.id}`}>Edit</Button>
+                <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400" onClick={() => onDelete(c.id)} data-testid={`del-camp-${c.id}`}>×</Button>
+              </div>
+            </div>
+            {/* KPI strip */}
+            <div className="grid grid-cols-3 md:grid-cols-6 gap-2 mt-3 text-center">
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">Leads</p><p className="font-bold text-sm text-[#6B8E6B]">{c.leads_count || 0}</p></div>
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">Impr</p><p className="font-bold text-sm">{c.impressions || 0}</p></div>
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">Msgs</p><p className="font-bold text-sm">{c.messages || 0}</p></div>
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">CTR</p><p className="font-bold text-sm">{ctr}%</p></div>
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">CPL</p><p className="font-bold text-sm text-[#A66E4E]">Rs.{cpl}</p></div>
+              <div className="bg-[#F9F8F6] rounded p-1.5"><p className="text-[8px] uppercase text-[#59615D]">Conv</p><p className="font-bold text-sm">{c.conversions || 0}</p></div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
