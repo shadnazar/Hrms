@@ -4,11 +4,14 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LogOut, Loader2, Package, Truck, Check, AlertTriangle, Search } from "lucide-react";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -18,6 +21,17 @@ export default function InventoryManagerDashboard() {
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({});
+  const [products, setProducts] = useState([]);
+  const [lowStock, setLowStock] = useState([]);
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [returns, setReturns] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [showStock, setShowStock] = useState(false);
+  const [showPO, setShowPO] = useState(false);
+  const [showReturn, setShowReturn] = useState(false);
+  const [stockForm, setStockForm] = useState({pid:"",stock:0,low_stock_threshold:10});
+  const [poForm, setPoForm] = useState({vendor_id:"",vendor_name:"",total_amount:0,expected_date:"",items:[]});
+  const [returnForm, setReturnForm] = useState({order_id:"",reason:"",type:"return",amount:0,notes:""});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -25,8 +39,23 @@ export default function InventoryManagerDashboard() {
 
   const fetchData = useCallback(async () => {
     try { const r = await axios.get(`${API}/inventory/orders`); setOrders(r.data.orders||[]); setStats(r.data.stats||{}); } catch {}
+    try {
+      const [pr, ls, po, rt, vn] = await Promise.all([
+        axios.get(`${API}/products`).catch(()=>({data:{products:[]}})),
+        axios.get(`${API}/products/low-stock`).catch(()=>({data:{products:[]}})),
+        axios.get(`${API}/purchase-orders`).catch(()=>({data:{pos:[]}})),
+        axios.get(`${API}/returns`).catch(()=>({data:{returns:[]}})),
+        axios.get(`${API}/vendors`).catch(()=>({data:{vendors:[]}}))
+      ]);
+      setProducts(pr.data.products||[]); setLowStock(ls.data.products||[]);
+      setPurchaseOrders(po.data.pos||[]); setReturns(rt.data.returns||[]); setVendors(vn.data.vendors||[]);
+    } catch {}
     setLoading(false);
   }, []);
+
+  const updateStock = async () => { if(!stockForm.pid) return toast.error("Select product"); try { await axios.put(`${API}/products/${stockForm.pid}/stock`, {stock:stockForm.stock,low_stock_threshold:stockForm.low_stock_threshold}); toast.success("Stock updated"); setShowStock(false); fetchData(); } catch { toast.error("Failed"); } };
+  const handlePO = async () => { if(!poForm.vendor_name||!poForm.total_amount) return toast.error("Fill fields"); try { await axios.post(`${API}/purchase-orders`, poForm); toast.success("PO created"); setShowPO(false); setPoForm({vendor_id:"",vendor_name:"",total_amount:0,expected_date:"",items:[]}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleReturn = async () => { if(!returnForm.order_id||!returnForm.reason) return toast.error("Fill fields"); try { await axios.post(`${API}/returns`, returnForm); toast.success("Return logged"); setShowReturn(false); setReturnForm({order_id:"",reason:"",type:"return",amount:0,notes:""}); fetchData(); } catch { toast.error("Failed"); } };
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const markShipped = async (oid) => { try { await axios.put(`${API}/inventory/orders/${oid}/ship`); toast.success("Shipped!"); fetchData(); } catch { toast.error("Failed"); } };
@@ -49,7 +78,7 @@ export default function InventoryManagerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Inventory Manager - {user.name}</p></div>
-          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
+          <div className="flex items-center gap-2"><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -72,9 +101,12 @@ export default function InventoryManagerDashboard() {
 
         {/* Order Pipeline */}
         <Tabs defaultValue="pipeline" className="space-y-4">
-          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1">
-            <TabsTrigger value="pipeline" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Pipeline View</TabsTrigger>
-            <TabsTrigger value="list" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">List View</TabsTrigger>
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 flex-wrap gap-1">
+            <TabsTrigger value="pipeline" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Pipeline</TabsTrigger>
+            <TabsTrigger value="list" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">List</TabsTrigger>
+            <TabsTrigger value="stock" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="inv-tab-stock">Stock {lowStock.length>0&&<Badge className="ml-1 bg-red-500 text-white text-[8px]">{lowStock.length}</Badge>}</TabsTrigger>
+            <TabsTrigger value="po" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="inv-tab-po">Purchase Orders</TabsTrigger>
+            <TabsTrigger value="returns" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="inv-tab-returns">Returns/RTO</TabsTrigger>
           </TabsList>
 
           {/* PIPELINE */}
@@ -114,8 +146,83 @@ export default function InventoryManagerDashboard() {
               ))}</tbody></table></div>}
             </div>
           </TabsContent>
+
+          {/* STOCK */}
+          <TabsContent value="stock">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between mb-3"><h3 className="font-heading font-medium">Stock Management ({products.length} products)</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowStock(true)} data-testid="update-stock-btn">Update Stock</Button></div>
+              {lowStock.length>0 && <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-3"><p className="text-xs font-medium text-red-700"><AlertTriangle className="w-3 h-3 inline mr-1"/>Low-stock alert: {lowStock.length} products below threshold</p>
+                <div className="text-[10px] text-red-600 mt-1">{lowStock.slice(0,5).map(p=>p.name).join(", ")}</div></div>}
+              {products.length===0 ? <p className="text-center py-6 text-[#59615D] text-sm">No products. Add via Admin.</p> :
+                <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Product","Stock","Threshold","Status"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                  <tbody>{products.map(p=>{const isLow=(p.stock||0)<=(p.low_stock_threshold||10);return(
+                    <tr key={p.id} className="border-b" data-testid={`prod-${p.id}`}><td className="p-2 font-medium">{p.name}</td><td className="p-2"><span className={isLow?"text-red-700 font-bold":""}>{p.stock||0}</span></td><td className="p-2">{p.low_stock_threshold||10}</td><td className="p-2"><Badge className={`text-[8px] ${isLow?'bg-red-100 text-red-800':'bg-green-100 text-green-800'}`}>{isLow?'LOW':'OK'}</Badge></td></tr>
+                  );})}</tbody></table></div>}
+            </div>
+          </TabsContent>
+
+          {/* PURCHASE ORDERS */}
+          <TabsContent value="po">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between mb-3"><h3 className="font-heading font-medium">Purchase Orders ({purchaseOrders.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowPO(true)} data-testid="add-po-btn">+ New PO</Button></div>
+              {purchaseOrders.length===0 ? <p className="text-center py-6 text-[#59615D] text-sm">No purchase orders</p> :
+                <div className="space-y-2">{purchaseOrders.map(p=>(
+                  <div key={p.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between" data-testid={`po-${p.id}`}>
+                    <div><p className="font-medium text-sm">{p.vendor_name} <Badge className="text-[8px] ml-1">{p.status}</Badge></p><p className="text-[10px] text-[#59615D]">Expected: {p.expected_date} | Items: {(p.items||[]).length}</p></div>
+                    <div className="text-right"><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{p.total_amount}</p>
+                      {p.status==='pending'&&<Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 mt-1" onClick={async()=>{await axios.put(`${API}/purchase-orders/${p.id}`,{status:'received'}); toast.success("Marked received"); fetchData();}}>Mark Received</Button>}</div>
+                  </div>
+                ))}</div>}
+            </div>
+          </TabsContent>
+
+          {/* RETURNS / RTO */}
+          <TabsContent value="returns">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between mb-3"><h3 className="font-heading font-medium">Returns & RTO ({returns.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowReturn(true)} data-testid="add-return-btn">+ Log Return</Button></div>
+              {returns.length===0 ? <p className="text-center py-6 text-[#59615D] text-sm">No returns logged</p> :
+                <div className="space-y-2">{returns.map(r=>(
+                  <div key={r.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between" data-testid={`ret-${r.id}`}>
+                    <div><p className="font-medium text-sm">Order: {r.order_id} <Badge className="text-[8px] ml-1 capitalize">{r.type}</Badge></p><p className="text-[10px] text-[#59615D]">Reason: {r.reason}</p></div>
+                    <div className="text-right"><p className="font-heading text-lg font-semibold text-red-700">-Rs.{r.amount}</p>
+                      <Select value={r.status} onValueChange={async(v)=>{await axios.put(`${API}/returns/${r.id}`,{status:v}); fetchData();}}><SelectTrigger className="h-6 w-24 text-[9px] rounded-full mt-1"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="pending">Pending</SelectItem><SelectItem value="processed">Processed</SelectItem><SelectItem value="refunded">Refunded</SelectItem></SelectContent></Select></div>
+                  </div>
+                ))}</div>}
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
+
+      {/* Stock Dialog */}
+      <Dialog open={showStock} onOpenChange={setShowStock}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Update Product Stock</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Select value={stockForm.pid} onValueChange={v=>{const p=products.find(x=>x.id===v); setStockForm(f=>({...f,pid:v,stock:p?.stock||0,low_stock_threshold:p?.low_stock_threshold||10}));}}><SelectTrigger className="rounded-xl" data-testid="stock-prod-select"><SelectValue placeholder="Select product"/></SelectTrigger><SelectContent>{products.map(p=><SelectItem key={p.id} value={p.id}>{p.name} (current: {p.stock||0})</SelectItem>)}</SelectContent></Select>
+          <div><Label className="text-xs">Stock Qty</Label><Input type="number" value={stockForm.stock} onChange={e=>setStockForm(f=>({...f,stock:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Low Stock Threshold</Label><Input type="number" value={stockForm.low_stock_threshold} onChange={e=>setStockForm(f=>({...f,low_stock_threshold:e.target.value}))} className="rounded-xl"/></div>
+          <Button onClick={updateStock} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="stock-submit">Update</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* PO Dialog */}
+      <Dialog open={showPO} onOpenChange={setShowPO}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">New Purchase Order</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Select value={poForm.vendor_id} onValueChange={v=>{const ven=vendors.find(x=>x.id===v); setPoForm(f=>({...f,vendor_id:v,vendor_name:ven?.name||""}));}}><SelectTrigger className="rounded-xl" data-testid="po-vendor-select"><SelectValue placeholder="Select vendor"/></SelectTrigger><SelectContent>{vendors.map(v=><SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent></Select>
+          <Input type="number" placeholder="Total Amount" value={poForm.total_amount} onChange={e=>setPoForm(f=>({...f,total_amount:e.target.value}))} className="rounded-xl"/>
+          <Input type="date" placeholder="Expected Date" value={poForm.expected_date} onChange={e=>setPoForm(f=>({...f,expected_date:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={handlePO} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="po-submit">Create</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Return Dialog */}
+      <Dialog open={showReturn} onOpenChange={setShowReturn}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Log Return / RTO</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Input placeholder="Order ID" value={returnForm.order_id} onChange={e=>setReturnForm(f=>({...f,order_id:e.target.value}))} className="rounded-xl"/>
+          <Select value={returnForm.type} onValueChange={v=>setReturnForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="return">Return</SelectItem><SelectItem value="rto">RTO (Return To Origin)</SelectItem><SelectItem value="exchange">Exchange</SelectItem></SelectContent></Select>
+          <Input placeholder="Reason" value={returnForm.reason} onChange={e=>setReturnForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/>
+          <Input type="number" placeholder="Amount" value={returnForm.amount} onChange={e=>setReturnForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={handleReturn} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="return-submit">Log Return</Button>
+        </div>
+      </DialogContent></Dialog>
     </div>
   );
 }

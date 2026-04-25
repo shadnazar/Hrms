@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LogOut, ShoppingBag, IndianRupee, MapPin, Plus, X, Loader2, TrendingUp, User, Wallet, ClipboardList, RefreshCw, Package } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
 
@@ -23,6 +24,7 @@ export default function AgentPortal() {
   const [orders, setOrders] = useState([]);
   const [commission, setCommission] = useState({ total_earned: 0, total_pending: 0, total_paid: 0 });
   const [profile, setProfile] = useState({ earnings: {} });
+  const [leaderboard, setLeaderboard] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[]});
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,7 @@ export default function AgentPortal() {
       setStats(s.data.stats); setProducts(p.data.products); setOrders(o.data.orders);
       setCommission(c.data.summary); setProfile(pr.data); setTasks(t.data.tasks);
       try { const fu = await axios.get(`${API}/leads/follow-ups`); setFollowUps(fu.data); } catch {}
+      try { const lb = await axios.get(`${API}/leaderboard/agent`); setLeaderboard(lb.data.leaderboard||[]); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,6 +79,7 @@ export default function AgentPortal() {
             <div><p className="text-[10px] sm:text-xs uppercase tracking-[0.2em] text-white/70">Field Agent</p><h2 className="font-heading text-lg sm:text-2xl font-medium">{user.name}</h2><div className="flex items-center gap-1 mt-1 text-white/80 text-xs sm:text-sm"><MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5"/>{user.area}, {user.district}</div></div>
             <div className="flex gap-1 sm:gap-2">
               <AttendanceCheckIn />
+              <NotificationBell />
               <Button variant="ghost" size="icon" onClick={()=>setShowProfile(true)} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="profile-btn"><User className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
               <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="logout-btn"><LogOut className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
             </div>
@@ -107,6 +111,17 @@ export default function AgentPortal() {
           {/* Pending Tasks */}
           {pendingTasks.length > 0 && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6"><h3 className="font-heading text-base sm:text-lg font-medium mb-3">Tasks ({pendingTasks.length})</h3>
             {pendingTasks.map(t => (<div key={t.id} className="border border-[#E5E3DB] rounded-xl p-3 mb-2" data-testid={`task-${t.id}`}><div className="flex justify-between items-start gap-2"><div className="min-w-0 flex-1"><p className="font-medium text-sm truncate">{t.title}</p><p className="text-xs text-[#59615D] mt-1 line-clamp-2">{t.description}</p>{t.due_date && <p className="text-xs text-[#A66E4E]">Due: {t.due_date}</p>}</div><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white flex-shrink-0" onClick={async()=>{await axios.put(`${API}/tasks/${t.id}`,{status:"completed"});toast.success("Done!");fetchData();}}>Done</Button></div></div>))}
+          </div>}
+
+          {/* LEADERBOARD */}
+          {leaderboard.length > 0 && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6" data-testid="agent-leaderboard">
+            <h3 className="font-heading text-base sm:text-lg font-medium mb-3">🏆 Agent Leaderboard</h3>
+            <div className="space-y-2">{leaderboard.slice(0,10).map((u,i)=>(
+              <div key={u.id} className={`flex justify-between items-center rounded-lg p-2 ${u.id===user.id?'bg-[#F9F8F6] border-2 border-[#3B5249]':'border border-[#E5E3DB]'}`}>
+                <div className="flex items-center gap-2"><span className="font-bold">{i===0?'🥇':i===1?'🥈':i===2?'🥉':`#${i+1}`}</span><p className="text-xs font-medium">{u.name}{u.id===user.id&&<Badge className="ml-1 text-[8px] bg-[#3B5249] text-white">YOU</Badge>}</p></div>
+                <div className="text-right"><p className="text-xs font-bold text-[#3B5249]">Rs.{u.revenue}</p><p className="text-[9px] text-[#59615D]">{u.orders} orders</p></div>
+              </div>
+            ))}</div>
           </div>}
           {/* Repeat Orders Due */}
           {(followUps.repeat_due.length > 0 || followUps.repeat_upcoming.length > 0) && <div className="bg-white rounded-xl sm:rounded-2xl border border-[#E5E3DB] p-4 sm:p-5 mb-4 sm:mb-6">

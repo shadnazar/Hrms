@@ -13,6 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Phone, Plus, LogOut, PhoneCall, Users, TrendingUp, Calendar, IndianRupee, Loader2, X, ClipboardList, RefreshCw, Wallet } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
+import GlobalSearch from "../components/GlobalSearch";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -26,6 +28,7 @@ export default function TelecallerDashboard() {
   const [products, setProducts] = useState([]);
   const [commission, setCommission] = useState({});
   const [tasks, setTasks] = useState([]);
+  const [leaderboard, setLeaderboard] = useState([]);
   const [instructions, setInstructions] = useState([]);
   const [relCalls, setRelCalls] = useState({calls:[],stats:{}});
   const [tab, setTab] = useState("today");
@@ -52,6 +55,7 @@ export default function TelecallerDashboard() {
       ]);
       setStats(sR.data.stats); setLeads(lR.data.leads); setProducts(pR.data.products);
       setCommission(cR.data.summary||{}); setTasks(tR.data.tasks||[]);
+      try { const lb = await axios.get(`${API}/leaderboard/telecaller`); setLeaderboard(lb.data.leaderboard||[]); } catch {}
       setInstructions(iR.data.instructions||[]); setRelCalls(rc.data);
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -117,7 +121,7 @@ export default function TelecallerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <div><h1 className="font-heading text-lg font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-[10px] text-[#59615D] uppercase tracking-[0.15em]">Telecaller - {user.name}</p></div>
-          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-xs h-8"><LogOut className="w-3 h-3 mr-1"/>Logout</Button></div>
+          <div className="flex items-center gap-2"><GlobalSearch /><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-xs h-8"><LogOut className="w-3 h-3 mr-1"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-5xl mx-auto px-4 py-4">
@@ -133,7 +137,7 @@ export default function TelecallerDashboard() {
 
         {/* Tabs */}
         <div className="flex gap-1 mb-3 bg-white rounded-full border border-[#E5E3DB] p-1 overflow-x-auto">
-          {[{v:"today",l:`Today (${leads.filter(l=>l.status==="new"||l.next_follow_up_date===today).length})`},{v:"repeat",l:"Repeat"},{v:"relationship",l:"Relation"},{v:"interested",l:"Interested"},{v:"calls",l:"Today's Calls"},{v:"all",l:"All"},{v:"tasks",l:"Tasks"},{v:"instructions",l:"Guide"}].map(t=>(
+          {[{v:"today",l:`Today (${leads.filter(l=>l.status==="new"||l.next_follow_up_date===today).length})`},{v:"repeat",l:"Repeat"},{v:"relationship",l:"Relation"},{v:"interested",l:"Interested"},{v:"calls",l:"Today's Calls"},{v:"all",l:"All"},{v:"tasks",l:"Tasks"},{v:"leaderboard",l:"🏆 Leaderboard"},{v:"instructions",l:"Guide"}].map(t=>(
             <button key={t.v} onClick={()=>setTab(t.v)} className={`px-3 py-1.5 rounded-full text-[10px] font-medium whitespace-nowrap ${tab===t.v?"bg-[#3B5249] text-white":"text-[#59615D] hover:bg-[#F9F8F6]"}`} data-testid={`tc-tab-${t.v}`}>{t.l}</button>
           ))}
         </div>
@@ -162,6 +166,20 @@ export default function TelecallerDashboard() {
             <h3 className="font-heading text-base font-medium mb-3">My Tasks</h3>
             {tasks.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No tasks</p>:
             <div className="space-y-2">{tasks.map(t=>(<div key={t.id} className="border border-[#E5E3DB] rounded-lg p-3"><p className="font-medium text-xs">{t.title}</p><p className="text-[10px] text-[#59615D]">{t.description||t.content}</p><Badge className={`text-[8px] ${t.status==='completed'?'bg-green-100 text-green-800':'bg-yellow-100 text-yellow-800'}`}>{t.status}</Badge></div>))}</div>}
+          </div>
+        )}
+
+        {/* LEADERBOARD */}
+        {tab === "leaderboard" && (
+          <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 mb-4" data-testid="tc-leaderboard">
+            <h3 className="font-heading text-base font-medium mb-3">🏆 Telecaller Leaderboard</h3>
+            {leaderboard.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">Loading...</p> :
+              <div className="space-y-2">{leaderboard.map((u,i)=>(
+                <div key={u.id} className={`flex justify-between items-center rounded-lg p-3 ${u.id===user.id?'bg-[#F9F8F6] border-2 border-[#3B5249]':'border border-[#E5E3DB]'}`} data-testid={`leader-${i+1}`}>
+                  <div className="flex items-center gap-2"><span className="font-bold text-lg">{i===0?'🥇':i===1?'🥈':i===2?'🥉':`#${i+1}`}</span><div><p className="font-medium text-sm">{u.name}{u.id===user.id&&<Badge className="ml-1 text-[8px] bg-[#3B5249] text-white">YOU</Badge>}</p><p className="text-[10px] text-[#59615D]">{u.orders} orders | Rs.{u.commission} commission</p></div></div>
+                  <p className="font-heading text-lg font-bold text-[#3B5249]">Rs.{u.revenue}</p>
+                </div>
+              ))}</div>}
           </div>
         )}
 

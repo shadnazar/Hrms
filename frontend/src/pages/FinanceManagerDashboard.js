@@ -14,6 +14,8 @@ import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, Trending
 import RoleGuidelines from "../components/RoleGuidelines";
 import MonthFilter, { filterByMonth } from "../components/MonthFilter";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
+import GlobalSearch from "../components/GlobalSearch";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 const API = "/api";
@@ -48,6 +50,17 @@ export default function FinanceManagerDashboard() {
   const [revForm, setRevForm] = useState({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});
   const [month, setMonth] = useState((new Date().getMonth()+1).toString());
   const [year, setYear] = useState(new Date().getFullYear().toString());
+  const [gstEntries, setGstEntries] = useState([]);
+  const [gstSummary, setGstSummary] = useState({output_gst:0,input_gst:0,net_payable:0});
+  const [vendors, setVendors] = useState([]);
+  const [recurring, setRecurring] = useState([]);
+  const [clv, setClv] = useState({top_customers:[],avg_clv:0});
+  const [showGST, setShowGST] = useState(false);
+  const [showVendor, setShowVendor] = useState(false);
+  const [showRecurring, setShowRecurring] = useState(false);
+  const [gstForm, setGstForm] = useState({type:"sale",amount:0,rate:18,ref_no:"",notes:"",date:new Date().toISOString().slice(0,10)});
+  const [vendorForm, setVendorForm] = useState({name:"",contact:"",phone:"",email:"",address:"",gst_number:"",category:"supplier",balance:0});
+  const [recurringForm, setRecurringForm] = useState({name:"",category:"rent",amount:0,frequency:"monthly",next_due_date:""});
 
   const fetchData = useCallback(async () => {
     try {
@@ -66,10 +79,24 @@ export default function FinanceManagerDashboard() {
         } catch {}
       } catch(e2) { console.error(e2); }
     } catch (err) { console.error(err); }
+    try {
+      const [g, v, rec, c] = await Promise.all([
+        axios.get(`${API}/finance/gst`).catch(()=>({data:{entries:[],output_gst:0,input_gst:0,net_payable:0}})),
+        axios.get(`${API}/vendors`).catch(()=>({data:{vendors:[]}})),
+        axios.get(`${API}/finance/recurring`).catch(()=>({data:{recurring:[]}})),
+        axios.get(`${API}/analytics/clv`).catch(()=>({data:{top_customers:[],avg_clv:0}}))
+      ]);
+      setGstEntries(g.data.entries||[]); setGstSummary({output_gst:g.data.output_gst,input_gst:g.data.input_gst,net_payable:g.data.net_payable});
+      setVendors(v.data.vendors||[]); setRecurring(rec.data.recurring||[]); setClv(c.data);
+    } catch {}
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const handleAddGst = async () => { if (!gstForm.amount) return toast.error("Amount required"); try { await axios.post(`${API}/finance/gst`, gstForm); toast.success("Added"); setShowGST(false); setGstForm({type:"sale",amount:0,rate:18,ref_no:"",notes:"",date:new Date().toISOString().slice(0,10)}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddVendor = async () => { if (!vendorForm.name) return toast.error("Name required"); try { await axios.post(`${API}/vendors`, vendorForm); toast.success("Added"); setShowVendor(false); setVendorForm({name:"",contact:"",phone:"",email:"",address:"",gst_number:"",category:"supplier",balance:0}); fetchData(); } catch { toast.error("Failed"); } };
+  const handleAddRecurring = async () => { if (!recurringForm.name) return toast.error("Name required"); try { await axios.post(`${API}/finance/recurring`, recurringForm); toast.success("Added"); setShowRecurring(false); setRecurringForm({name:"",category:"rent",amount:0,frequency:"monthly",next_due_date:""}); fetchData(); } catch { toast.error("Failed"); } };
 
   const approveExpense = async (id, status, debitFrom) => { try { await axios.put(`${API}/expenses/${id}/approve`, {status, debit_from: debitFrom}); toast.success(`Updated (${debitFrom})`); fetchData(); } catch { toast.error("Failed"); } };
   const processPayroll = async (id) => { try { await axios.put(`${API}/payroll/${id}/process`, {}); toast.success("Processed"); fetchData(); } catch { toast.error("Failed"); } };
@@ -84,7 +111,7 @@ export default function FinanceManagerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Finance Manager - {user.name}</p></div>
-          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button></div>
+          <div className="flex items-center gap-2"><GlobalSearch /><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
@@ -120,8 +147,8 @@ export default function FinanceManagerDashboard() {
           </div>
         )}
         <Tabs defaultValue="expenses" className="space-y-6">
-          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto">
-            {[{v:"expenses",l:"Expenses"},{v:"pnl",l:"P&L"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"}].map(t=>(
+          <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
+            {[{v:"expenses",l:"Expenses"},{v:"pnl",l:"P&L"},{v:"funds",l:`Fund Req (${fundRequests.filter(f=>f.status==="pending").length})`},{v:"payroll",l:"Payroll"},{v:"cashholders",l:"Cash Holders"},{v:"commissions",l:"Commissions"},{v:"transactions",l:"Transactions"},{v:"investments",l:"Investments"},{v:"gst",l:"GST"},{v:"vendors",l:"Vendors"},{v:"recurring",l:"Recurring"},{v:"clv",l:"CLV"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-4" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -209,9 +236,89 @@ export default function FinanceManagerDashboard() {
             <div className="mb-4 bg-[#F9F8F6] rounded-xl p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Total Investment Received</p><p className="font-heading text-3xl font-bold text-[#3B5249]">Rs.{investments.reduce((s,i)=>s+i.amount,0)}</p></div>
             <div className="space-y-3">{investments.map(i=>(<div key={i.id} className="border border-[#E5E3DB] rounded-xl p-4 flex justify-between"><div><p className="font-medium">{i.title}</p><p className="text-xs text-[#59615D]">{i.source} | {i.date}</p>{i.notes&&<p className="text-xs text-[#59615D] mt-1">{i.notes}</p>}</div><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{i.amount}</p></div>))}</div>
           </div></TabsContent>
+
+          {/* GST */}
+          <TabsContent value="gst" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">GST/Tax Tracking</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowGST(true)} data-testid="add-gst-btn"><Plus className="w-3 h-3 mr-1"/>Add</Button></div>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="bg-green-50 rounded-xl p-3"><p className="text-[10px] text-green-700 uppercase">Output GST (Sales)</p><p className="font-heading text-xl font-bold text-green-800">Rs.{gstSummary.output_gst||0}</p></div>
+              <div className="bg-blue-50 rounded-xl p-3"><p className="text-[10px] text-blue-700 uppercase">Input GST (Purchases)</p><p className="font-heading text-xl font-bold text-blue-800">Rs.{gstSummary.input_gst||0}</p></div>
+              <div className="bg-yellow-50 rounded-xl p-3"><p className="text-[10px] text-yellow-700 uppercase">Net Payable</p><p className="font-heading text-xl font-bold text-yellow-800">Rs.{gstSummary.net_payable||0}</p></div>
+            </div>
+            {gstEntries.length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No GST entries</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Date","Type","Amount","Rate%","GST","Ref"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{gstEntries.map(g=>(<tr key={g.id} className="border-b"><td className="p-2">{g.date}</td><td className="p-2"><Badge className="text-[8px] capitalize">{g.type}</Badge></td><td className="p-2">Rs.{g.amount}</td><td className="p-2">{g.rate}%</td><td className="p-2 font-medium">Rs.{g.gst_amount}</td><td className="p-2 text-[10px]">{g.ref_no}</td></tr>))}</tbody></table></div>}
+          </div></TabsContent>
+
+          {/* VENDORS */}
+          <TabsContent value="vendors" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Vendor Ledger</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowVendor(true)} data-testid="add-vendor-btn"><Plus className="w-3 h-3 mr-1"/>Add Vendor</Button></div>
+            {vendors.length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No vendors</p> :
+              <div className="space-y-2">{vendors.map(v=>(
+                <div key={v.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between" data-testid={`vendor-${v.id}`}>
+                  <div><p className="font-medium text-sm">{v.name} <Badge variant="outline" className="text-[8px] ml-1">{v.category}</Badge></p>
+                    <p className="text-[10px] text-[#59615D]">{v.phone || v.contact} | GST: {v.gst_number || '—'}</p></div>
+                  <div className="text-right"><p className="text-[9px] text-[#59615D]">BALANCE</p><p className={`font-heading text-lg font-semibold ${v.balance>=0?'text-green-700':'text-red-700'}`}>Rs.{v.balance||0}</p></div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+
+          {/* RECURRING */}
+          <TabsContent value="recurring" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Recurring Expenses</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white" onClick={()=>setShowRecurring(true)} data-testid="add-recurring-btn"><Plus className="w-3 h-3 mr-1"/>Add</Button></div>
+            {recurring.length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No recurring expenses</p> :
+              <div className="space-y-2">{recurring.map(r=>(
+                <div key={r.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between">
+                  <div><p className="font-medium text-sm">{r.name} <Badge variant="outline" className="text-[8px] ml-1 capitalize">{r.category}</Badge></p>
+                    <p className="text-[10px] text-[#59615D]">{r.frequency} | Next due: {r.next_due_date || '—'}</p></div>
+                  <div className="flex items-center gap-2"><p className="font-heading text-lg font-semibold text-[#3B5249]">Rs.{r.amount}</p>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400" onClick={async()=>{if(window.confirm("Delete?")){await axios.delete(`${API}/finance/recurring/${r.id}`); fetchData();}}}>×</Button></div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+
+          {/* CLV */}
+          <TabsContent value="clv" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Customer Lifetime Value (Top 50)</h3>
+            <div className="bg-[#F9F8F6] rounded-xl p-3 mb-4 text-center"><p className="text-xs text-[#59615D] uppercase">Average CLV</p><p className="font-heading text-2xl font-bold text-[#3B5249]">Rs.{clv.avg_clv||0}</p></div>
+            {(clv.top_customers||[]).length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No customer data</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["#","Customer","Phone","Orders","Total Spent"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{(clv.top_customers||[]).slice(0,50).map((c,i)=>(<tr key={i} className="border-b"><td className="p-2 font-bold">{i+1}</td><td className="p-2 font-medium">{c.name||'—'}</td><td className="p-2">{c.phone}</td><td className="p-2">{c.orders}</td><td className="p-2 font-semibold text-[#3B5249]">Rs.{c.total_spent}</td></tr>))}</tbody></table></div>}
+          </div></TabsContent>
         </Tabs>
       </div>
       <Dialog open={showAddInvestment} onOpenChange={setShowAddInvestment}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Investment</DialogTitle></DialogHeader><div className="space-y-3"><Input placeholder="Title" value={investForm.title} onChange={e=>setInvestForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="invest-title-input"/><Input type="number" placeholder="Amount" value={investForm.amount} onChange={e=>setInvestForm(f=>({...f,amount:e.target.value}))} className="rounded-xl" data-testid="invest-amount-input"/><Input placeholder="Source" value={investForm.source} onChange={e=>setInvestForm(f=>({...f,source:e.target.value}))} className="rounded-xl"/><Input type="date" value={investForm.date} onChange={e=>setInvestForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/><Textarea placeholder="Notes" value={investForm.notes} onChange={e=>setInvestForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/><Button onClick={handleAddInvestment} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="submit-invest-btn">Add</Button></div></DialogContent></Dialog>
+
+      {/* GST Dialog */}
+      <Dialog open={showGST} onOpenChange={setShowGST}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add GST Entry</DialogTitle></DialogHeader><div className="space-y-3">
+        <Select value={gstForm.type} onValueChange={v=>setGstForm(f=>({...f,type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="sale">Sale (Output GST)</SelectItem><SelectItem value="purchase">Purchase (Input GST)</SelectItem></SelectContent></Select>
+        <Input type="number" placeholder="Amount" value={gstForm.amount} onChange={e=>setGstForm(f=>({...f,amount:e.target.value}))} className="rounded-xl" data-testid="gst-amount-input"/>
+        <Input type="number" placeholder="Rate %" value={gstForm.rate} onChange={e=>setGstForm(f=>({...f,rate:e.target.value}))} className="rounded-xl"/>
+        <Input placeholder="Reference No." value={gstForm.ref_no} onChange={e=>setGstForm(f=>({...f,ref_no:e.target.value}))} className="rounded-xl"/>
+        <Input type="date" value={gstForm.date} onChange={e=>setGstForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/>
+        <Button onClick={handleAddGst} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="gst-submit-btn">Add</Button>
+      </div></DialogContent></Dialog>
+
+      {/* Vendor Dialog */}
+      <Dialog open={showVendor} onOpenChange={setShowVendor}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Vendor</DialogTitle></DialogHeader><div className="space-y-3">
+        <Input placeholder="Name" value={vendorForm.name} onChange={e=>setVendorForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="vendor-name-input"/>
+        <Input placeholder="Contact Person" value={vendorForm.contact} onChange={e=>setVendorForm(f=>({...f,contact:e.target.value}))} className="rounded-xl"/>
+        <Input placeholder="Phone" value={vendorForm.phone} onChange={e=>setVendorForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/>
+        <Input placeholder="GST Number" value={vendorForm.gst_number} onChange={e=>setVendorForm(f=>({...f,gst_number:e.target.value}))} className="rounded-xl"/>
+        <Select value={vendorForm.category} onValueChange={v=>setVendorForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["supplier","logistics","service","raw_material","other"].map(c=><SelectItem key={c} value={c} className="capitalize">{c.replace("_"," ")}</SelectItem>)}</SelectContent></Select>
+        <Input type="number" placeholder="Opening Balance" value={vendorForm.balance} onChange={e=>setVendorForm(f=>({...f,balance:e.target.value}))} className="rounded-xl"/>
+        <Button onClick={handleAddVendor} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="vendor-submit-btn">Add</Button>
+      </div></DialogContent></Dialog>
+
+      {/* Recurring Dialog */}
+      <Dialog open={showRecurring} onOpenChange={setShowRecurring}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Recurring Expense</DialogTitle></DialogHeader><div className="space-y-3">
+        <Input placeholder="Name (e.g., Office Rent)" value={recurringForm.name} onChange={e=>setRecurringForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="recurring-name-input"/>
+        <Select value={recurringForm.category} onValueChange={v=>setRecurringForm(f=>({...f,category:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["rent","utilities","subscription","insurance","loan","internet","other"].map(c=><SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>)}</SelectContent></Select>
+        <Input type="number" placeholder="Amount" value={recurringForm.amount} onChange={e=>setRecurringForm(f=>({...f,amount:e.target.value}))} className="rounded-xl"/>
+        <Select value={recurringForm.frequency} onValueChange={v=>setRecurringForm(f=>({...f,frequency:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["daily","weekly","monthly","quarterly","yearly"].map(f=><SelectItem key={f} value={f} className="capitalize">{f}</SelectItem>)}</SelectContent></Select>
+        <Input type="date" placeholder="Next Due Date" value={recurringForm.next_due_date} onChange={e=>setRecurringForm(f=>({...f,next_due_date:e.target.value}))} className="rounded-xl"/>
+        <Button onClick={handleAddRecurring} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="recurring-submit-btn">Add</Button>
+      </div></DialogContent></Dialog>
       {/* Payment Proof Viewer */}
       <Dialog open={showProof} onOpenChange={setShowProof}><DialogContent className="rounded-2xl max-w-lg" data-testid="proof-viewer-dialog"><DialogHeader><DialogTitle className="font-heading">Payment Proof</DialogTitle></DialogHeader>
         <div className="space-y-3">

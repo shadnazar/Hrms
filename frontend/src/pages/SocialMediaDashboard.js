@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Users, Layers, FileVideo, Package, Plus, Loader2, Send, Eye, Film, ChevronDown, ChevronUp } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
 const PRIORITY_COLORS = { P1: "bg-red-100 text-red-800", P2: "bg-yellow-100 text-yellow-800", P3: "bg-green-100 text-green-800" };
@@ -38,15 +39,21 @@ export default function SocialMediaDashboard() {
   const [scriptForm, setScriptForm] = useState({ pillar_id: "", title: "", script_text: "", priority: "P2" });
   const [assignForm, setAssignForm] = useState({ content_developer_id: "" });
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_to: "", priority: "medium" });
+  const [calendar, setCalendar] = useState([]);
+  const [showCal, setShowCal] = useState(false);
+  const [showInf, setShowInf] = useState(false);
+  const [calForm, setCalForm] = useState({title:"",platform:"instagram",content_type:"post",scheduled_date:"",notes:""});
+  const [infForm, setInfForm] = useState({influencer_name:"",contact:"",platform:"instagram",followers:"",category:"beauty",barter_type:"",status:"pending",notes:""});
 
   const fetchData = useCallback(async () => {
     try {
-      const [pl, br, inf, t, i] = await Promise.all([
+      const [pl, br, inf, t, i, cal] = await Promise.all([
         axios.get(`${API}/content/pillars`).catch(() => ({ data: { pillars: [] } })),
         axios.get(`${API}/content-briefs`).catch(() => ({ data: { briefs: [] } })),
         axios.get(`${API}/influencer/outreach`).catch(() => ({ data: { entries: [], stats: {} } })),
         axios.get(`${API}/tasks`).catch(() => ({ data: { tasks: [] } })),
-        axios.get(`${API}/instructions`).catch(() => ({ data: { instructions: [] } }))
+        axios.get(`${API}/instructions`).catch(() => ({ data: { instructions: [] } })),
+        axios.get(`${API}/content-calendar`).catch(() => ({ data: { entries: [] } }))
       ]);
       setPillars(pl.data.pillars || []);
       setBriefs(br.data.briefs || []);
@@ -54,6 +61,7 @@ export default function SocialMediaDashboard() {
       setInfluencerStats(inf.data.stats || {});
       setTasks(t.data.tasks || []);
       setInstructions(i.data.instructions || []);
+      setCalendar(cal.data.entries || []);
       try {
         const au = await axios.get(`${API}/all-users`);
         const users = au.data.users || [];
@@ -99,7 +107,7 @@ export default function SocialMediaDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl sm:text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Social Media Manager - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1" />Logout</Button>
+          <div className="flex items-center gap-2"><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1" />Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
@@ -112,7 +120,7 @@ export default function SocialMediaDashboard() {
 
         <Tabs defaultValue="pillars" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{ v: "pillars", l: "Content Pillars" }, { v: "pipeline", l: "Production Pipeline" }, { v: "influencer", l: "Influencer Outreach" }, { v: "tasks", l: "Tasks" }].map(t => (
+            {[{ v: "pillars", l: "Content Pillars" }, { v: "pipeline", l: "Production Pipeline" }, { v: "calendar", l: "Calendar" }, { v: "influencer", l: "Influencer Outreach" }, { v: "tasks", l: "Tasks" }].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`smm-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -199,9 +207,22 @@ export default function SocialMediaDashboard() {
             </div>
           </div></TabsContent>
 
+          {/* CALENDAR */}
+          <TabsContent value="calendar"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Content Calendar ({calendar.length})</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCal(true)} data-testid="add-calendar-btn"><Plus className="w-3 h-3 mr-1"/>Schedule Post</Button></div>
+            {calendar.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No scheduled posts</p> :
+              <div className="space-y-2">{calendar.map(c=>(
+                <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between items-center" data-testid={`cal-${c.id}`}>
+                  <div><p className="font-medium text-sm">{c.title} <Badge variant="outline" className="text-[8px] ml-1 capitalize">{c.platform}</Badge> <Badge variant="outline" className="text-[8px] ml-1">{c.content_type}</Badge></p><p className="text-[10px] text-[#59615D]">📅 {c.scheduled_date} | Notes: {c.notes||'—'}</p></div>
+                  <div className="flex gap-1 items-center"><Select value={c.status} onValueChange={async(v)=>{await axios.put(`${API}/content-calendar/${c.id}`,{status:v}); fetchData();}}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="scheduled">Scheduled</SelectItem><SelectItem value="published">Published</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectContent></Select>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400" onClick={async()=>{if(window.confirm("Delete?")){await axios.delete(`${API}/content-calendar/${c.id}`); fetchData();}}}>×</Button></div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+
           {/* INFLUENCER OUTREACH */}
           <TabsContent value="influencer"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Influencer Outreach (In-House Telecaller Activity)</h3>
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Influencer Outreach</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowInf(true)} data-testid="add-influencer-btn"><Plus className="w-3 h-3 mr-1"/>Add Influencer</Button></div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
               {[{ l: "Total Called", v: influencerStats.total || 0 }, { l: "Responded", v: influencerStats.responded || 0 }, { l: "Converted", v: influencerStats.converted || 0 }, { l: "Product Sent", v: influencerStats.product_sent || 0 }, { l: "Conversion %", v: influencerStats.total ? Math.round((influencerStats.converted || 0) / influencerStats.total * 100) + "%" : "0%" }].map((s, i) => (
                 <div key={i} className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[10px] text-[#59615D] uppercase">{s.l}</p><p className="font-heading text-lg font-bold">{s.v}</p></div>
@@ -211,7 +232,10 @@ export default function SocialMediaDashboard() {
               <div className="space-y-2">{influencerEntries.slice(0, 20).map(e => (
                 <div key={e.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
                   <div><p className="font-medium text-xs">{e.influencer_name} <Badge variant="outline" className="text-[8px] capitalize">{e.category}</Badge></p><p className="text-[10px] text-[#59615D]">{e.platform} | {e.followers} followers | {e.contact}</p>{e.barter_type && <p className="text-[9px] text-[#A66E4E]">Barter: {e.barter_type}</p>}</div>
-                  <Badge className={`text-[8px] ${e.status === 'converted' ? 'bg-green-100 text-green-800' : e.status === 'responded' ? 'bg-blue-100 text-blue-800' : e.status === 'product_sent' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'}`}>{e.status}</Badge>
+                  <div className="flex gap-1 items-center">
+                    <Select value={e.status} onValueChange={async(v)=>{await axios.put(`${API}/influencers/${e.id}`,{status:v}); fetchData();}}><SelectTrigger className="h-6 w-24 text-[8px] rounded-full"><SelectValue/></SelectTrigger><SelectContent>{["pending","contacted","responded","product_sent","converted","rejected"].map(s=><SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent></Select>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400" onClick={async()=>{if(window.confirm("Delete?")){await axios.delete(`${API}/influencers/${e.id}`); fetchData();}}}>×</Button>
+                  </div>
                 </div>
               ))}</div>}
           </div></TabsContent>
@@ -269,6 +293,31 @@ export default function SocialMediaDashboard() {
           </SelectContent></Select></div>
           <div><Label className="text-xs">Priority</Label><Select value={taskForm.priority} onValueChange={v => setTaskForm(f => ({ ...f, priority: v }))}><SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="high">High</SelectItem><SelectItem value="medium">Medium</SelectItem><SelectItem value="low">Low</SelectItem></SelectContent></Select></div>
           <Button onClick={createTask} className="w-full rounded-full bg-[#3B5249] text-white">Create Task</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Calendar Dialog */}
+      <Dialog open={showCal} onOpenChange={setShowCal}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Schedule Post</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Input placeholder="Title" value={calForm.title} onChange={e=>setCalForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="cal-title-input"/>
+          <Select value={calForm.platform} onValueChange={v=>setCalForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["instagram","facebook","youtube","tiktok","linkedin","twitter","blog"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select>
+          <Select value={calForm.content_type} onValueChange={v=>setCalForm(f=>({...f,content_type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["post","reel","story","video","blog","ad"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select>
+          <Input type="date" placeholder="Scheduled Date" value={calForm.scheduled_date} onChange={e=>setCalForm(f=>({...f,scheduled_date:e.target.value}))} className="rounded-xl"/>
+          <Textarea placeholder="Notes" value={calForm.notes} onChange={e=>setCalForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={async()=>{if(!calForm.title)return toast.error("Title required");try{await axios.post(`${API}/content-calendar`,calForm); toast.success("Scheduled");setShowCal(false);setCalForm({title:"",platform:"instagram",content_type:"post",scheduled_date:"",notes:""}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="cal-submit">Schedule</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Influencer Dialog */}
+      <Dialog open={showInf} onOpenChange={setShowInf}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Influencer</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Input placeholder="Influencer Name" value={infForm.influencer_name} onChange={e=>setInfForm(f=>({...f,influencer_name:e.target.value}))} className="rounded-xl" data-testid="inf-name-input"/>
+          <Input placeholder="Contact (phone/email)" value={infForm.contact} onChange={e=>setInfForm(f=>({...f,contact:e.target.value}))} className="rounded-xl"/>
+          <Select value={infForm.platform} onValueChange={v=>setInfForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["instagram","youtube","facebook","tiktok","blog","other"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select>
+          <Input placeholder="Followers (e.g., 50000)" value={infForm.followers} onChange={e=>setInfForm(f=>({...f,followers:e.target.value}))} className="rounded-xl"/>
+          <Input placeholder="Category (e.g., beauty/fashion)" value={infForm.category} onChange={e=>setInfForm(f=>({...f,category:e.target.value}))} className="rounded-xl"/>
+          <Input placeholder="Barter type (free product / paid)" value={infForm.barter_type} onChange={e=>setInfForm(f=>({...f,barter_type:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={async()=>{if(!infForm.influencer_name)return toast.error("Name required");try{await axios.post(`${API}/influencer/outreach`,infForm); toast.success("Added");setShowInf(false);setInfForm({influencer_name:"",contact:"",platform:"instagram",followers:"",category:"beauty",barter_type:"",status:"pending",notes:""}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="inf-submit">Add</Button>
         </div>
       </DialogContent></Dialog>
     </div>

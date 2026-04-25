@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 10: Batch 2-6 regression. Backend: 25/25 pytest passed (Notifications, HR Leave/Birthdays/Resignations, Finance GST/Vendors/Recurring, Inventory Stock/PO/Returns, DM Analytics, Social Calendar/Influencer/PostMetrics, ContentDev ShootPlans, Targets/Leaderboards, CustomerSearch, Funnel, CLV, AutoCheckin). Frontend: ALL 8 critical role dashboards (HR/Finance/Inventory/DM/SM-Social/CD/Telecaller/SalesManager) loaded successfully and showed expected new tabs + NotificationBell + GlobalSearch AFTER fixing a CRITICAL compile error in SocialMediaDashboard.js (duplicate stray '</div></TabsContent>' on line 210 — same class of bug as iteration 9; fix re-applied).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SocialMediaDashboard.js", "issue": "FIXED by testing agent: stray duplicate '</div></TabsContent>' on line 210 — caused 'SyntaxError: Expected corresponding JSX closing tag for <Tabs>' which blocked the entire SPA build (every route showed Compiled-with-problems overlay; users stuck on /login). This is the SECOND time this file has shipped a stray JSX closing tag (iteration 9 had a stray '}' at line 278). RECOMMEND: add pre-commit eslint-plugin-react/jsx-no-undef + jsx-no-unmatched-tags or run `yarn build` before merge.", "selector": "n/a", "priority": "CRITICAL (FIXED)"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10_batch2to6.py",
+    "/app/test_reports/pytest/iteration10_results.xml"
+  ],
+  "action_items": [
+    "Confirm SocialMediaDashboard.js is reviewed before next push — same file has shipped JSX/brace defects in 2 consecutive iterations.",
+    "Optionally split server.py (now 3438 lines) into routers per domain — file-size guideline violated; refactor was intentionally skipped this iteration but should be tracked."
+  ],
+  "critical_code_review_comments": [
+    "/app/backend/server.py is now 3438 lines (>700 guideline). Routes for Notifications, HR-batch, Finance-batch, Inventory-batch, Social, CD, Targets, Search, Funnel/CLV are all in a single file and should be split into FastAPI APIRouter modules.",
+    "POST /api/posts/{pid}/metrics performs an unfiltered update_one on a possibly-non-existent id; succeeds silently when the brief id does not exist (matched_count==0 not surfaced). Should return 404 if no document matched.",
+    "GET /api/customers/search has no minimum role gate — any authenticated user (e.g. telecaller) can search ALL leads/orders by phone or name. Consider scoping by role/assigned_to or adding a permission check.",
+    "GET /api/leaderboard/{role} loads ALL users for the role then runs a separate find() per user (N+1) — will not scale; should use a single $lookup/$group aggregation.",
+    "GET /api/analytics/funnel divides by total_leads with a guard, but 'Contacted' bucket includes only [interested,called,follow_up] — does NOT include 'converted' (a converted lead was contacted at some point). Funnel rates will under-count contacted.",
+    "POST /api/finance/gst computes gst_amount but does not validate that 'rate' is sane (negative or >100 accepted). Add Pydantic validation.",
+    "PUT /api/products/{pid}/stock and PUT /api/purchase-orders/{pid} do not check matched_count; updating a non-existent id returns 200 'updated'. Should 404.",
+    "Auto check-in on login is best-effort try/except — silent failures will hide attendance bugs in prod. Log at WARNING when the insert fails.",
+    "_notify helper swallows ALL exceptions with bare 'except Exception: pass' — should at least logger.warning() so notification delivery failures are observable."
+  ],
+  "updated_files": [
+    "/app/frontend/src/pages/SocialMediaDashboard.js (removed stray duplicate '</div></TabsContent>' at line 210 — fixed compile error blocking all routes)",
+    "/app/backend/tests/test_iteration10_batch2to6.py (NEW — 25 pytest cases covering all Batch 2-6 endpoints)"
+  ],
+  "success_rate": {"backend": "100% (25/25)", "frontend": "100% after compile fix (8/8 dashboards verified — HR/Finance/Inventory/DM/Social/CD/Telecaller/SalesManager all loaded with expected new tabs + NotificationBell + GlobalSearch)"},
+  "test_credentials": "All 11 test credentials in CREDS dict verified working via /api/auth/login.",
+  "seed_data_creation": "Created via API: TEST_NTF notification, TEST_resign resignation, TEST_GST entries (sale + purchase), TEST_VENDOR vendor with TEST_purchase txn, TEST_RENT recurring, TEST_PO_VENDOR PO, TEST_ORDER + TEST_O2 returns, TEST_CAL_POST calendar entry, TEST_INF influencer, TEST_SHOOT shoot plan, TEST_TC target. All prefixed with TEST_ for cleanup.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "SocialMediaDashboard.js has now shipped JSX defects in TWO consecutive iterations (iter 9: stray '}' at L278; iter 10: stray '</div></TabsContent>' at L210). Always 'curl /login' and check /var/log/supervisor/frontend.*.log for 'webpack compiled with N errors' BEFORE running Playwright — a build failure makes every route fall back to /login and Playwright will hang on wait_for_url. test_iteration10_batch2to6.py is reusable; it auto-loads REACT_APP_BACKEND_URL from /app/frontend/.env so it works regardless of shell env.",
+  "rca_of_the_issue": "Frontend compile bug RCA: SocialMediaDashboard.js had two consecutive `</div></TabsContent>` blocks at lines 208 & 210 — the second one is an orphan with no opening tag, leaving <Tabs> unclosed at the JSX level. Babel parser threw SyntaxError(210:10), webpack served the Compiled-with-problems overlay over every route, React-Router never mounted any dashboard, and every successful login redirected to a route that immediately bounced back to /login — making it look like 'login broken' when it was actually a build failure. Mitigation applied: removed the duplicate `</div></TabsContent>` block. Hot-reload caught the change; webpack reported 'Compiled successfully!'. All 8 verified dashboards then loaded normally."
+}

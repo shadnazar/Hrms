@@ -14,6 +14,8 @@ import { LogOut, ShoppingBag, Users, MapPin, IndianRupee, Package, Check, X, Plu
 import RoleGuidelines from "../components/RoleGuidelines";
 import MonthFilter, { filterByMonth } from "../components/MonthFilter";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
+import GlobalSearch from "../components/GlobalSearch";
 
 const API = "/api";
 

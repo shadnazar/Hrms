@@ -230,6 +230,18 @@ async def login(data: dict):
             token = create_token(user["id"], email, role)
             ud = {k: v for k, v in user.items() if k != "password_hash"}
             ud["role"] = role
+            # Auto check-in on login
+            try:
+                today_iso = date.today().isoformat()
+                exists = await db.attendance.find_one({"user_id": user["id"], "date": today_iso})
+                if not exists:
+                    now_t = datetime.now(timezone.utc).strftime("%H:%M")
+                    await db.attendance.insert_one({"id": f"att-{uuid.uuid4().hex[:8]}",
+                        "user_id": user["id"], "user_name": user.get("name", ""), "user_role": role,
+                        "date": today_iso, "login_time": now_t, "logout_time": "",
+                        "status": "present", "hours_worked": 0, "marked_by": user["id"],
+                        "auto": True, "created_at": datetime.now(timezone.utc).isoformat()})
+            except Exception: pass
             return {"token": token, "user": ud}
     raise HTTPException(status_code=401, detail="Invalid email or password")
 
@@ -2824,6 +2836,8 @@ async def approve_hire(cid: str, data: dict, current_user: dict = Depends(get_cu
         if coll == "telecallers": new_user.update({"total_calls": 0, "conversions": 0, "language": ""})
         await db[coll].insert_one(new_user)
         await db.hiring_candidates.update_one({"id": cid}, {"$set": {"status": "hired", "hired_as_id": new_id}})
+        await _notify(role="hr_manager", title="New Hire", message=f"{candidate['name']} hired as {position}", ntype="success")
+        await _notify(user_id=new_id, title="Welcome to Celesta Glow!", message=f"You have been hired as {position}. Login: {new_user['email']} / pwd: {default_pw}", ntype="success")
         new_user.pop("_id", None); new_user.pop("password_hash", None)
         return {"message": f"{candidate['name']} hired as {position}", "user": new_user}
     return {"message": "No action taken"}
@@ -2955,6 +2969,425 @@ async def seed_employee_tasks(user_id: str, data: dict, current_user: dict = Dep
         await db.employee_tasks.insert_one(task)
     return {"message": f"Seeded {len(tasks_list)} tasks for {user_name}"}
 
+# ==================== BATCH 2-6: ALL NEW ENDPOINTS ====================
+
+# ----- Helper: notify user/role -----
+async def _notify(*, user_id: str = "", role: str = "", title: str = "", message: str = "", ntype: str = "info", link: str = ""):
+    try:
+        await db.notifications.insert_one({"id": f"ntf-{uuid.uuid4().hex[:8]}",
+            "user_id": user_id, "role": role, "title": title, "message": message,
+            "type": ntype, "link": link, "read": False,
+            "created_at": datetime.now(timezone.utc).isoformat()})
+    except Exception: pass
+
+# ----- HR: Leave Balance, Birthdays, Resignation, Document Preview -----
+@api_router.get("/leaves/balance")
+async def get_leave_balance(user_id: str = "", current_user: dict = Depends(get_current_user)):
+    target_id = user_id if (user_id and current_user['role'] in ['admin','hr_manager']) else current_user['id']
+    bal = await db.leave_balances.find_one({"user_id": target_id}, {"_id": 0})
+    if not bal:
+        bal = {"user_id": target_id, "casual": 12, "sick": 6, "earned": 12, "casual_used": 0, "sick_used": 0, "earned_used": 0}
+    used = await db.leave_requests.find({"user_id": target_id, "status": "approved"}, {"_id": 0}).to_list(200)
+    bal['casual_used'] = sum(u.get('days', 1) for u in used if u.get('leave_type') == 'casual')
+    bal['sick_used'] = sum(u.get('days', 1) for u in used if u.get('leave_type') == 'sick')
+    bal['earned_used'] = sum(u.get('days', 1) for u in used if u.get('leave_type') == 'earned')
+    return {"balance": bal}
+
+@api_router.put("/leaves/balance/{user_id}")
+async def update_leave_balance(user_id: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    data['user_id'] = user_id
+    await db.leave_balances.update_one({"user_id": user_id}, {"$set": data}, upsert=True)
+    return {"message": "Updated"}
+
+@api_router.get("/employees/birthdays")
+async def get_birthdays(current_user: dict = Depends(get_current_user)):
+    today = date.today()
+    today_md = today.strftime("%m-%d")
+    upcoming = []; today_list = []
+    for coll in ROLE_COLLECTIONS.values():
+        async for u in db[coll].find({}, {"_id": 0, "id": 1, "name": 1, "email": 1, "dob": 1, "joining_date": 1, "role": 1}):
+            if u.get('dob'):
+                try:
+                    md = u['dob'][5:10]
+                    if md == today_md: today_list.append({**u, "type": "birthday"})
+                except Exception: pass
+            if u.get('joining_date'):
+                try:
+                    md = u['joining_date'][5:10]
+                    yrs = today.year - int(u['joining_date'][:4])
+                    if md == today_md and yrs > 0: today_list.append({**u, "type": "anniversary", "years": yrs})
+                except Exception: pass
+    return {"today": today_list, "upcoming": upcoming}
+
+@api_router.post("/resignations")
+async def create_resignation(data: dict, current_user: dict = Depends(get_current_user)):
+    r = {"id": f"res-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id", current_user['id']),
+         "user_name": data.get("user_name", current_user.get('name','')),
+         "reason": data.get("reason",""), "notice_days": data.get("notice_days", 30),
+         "last_working_day": data.get("last_working_day",""), "status": "pending",
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.resignations.insert_one(r); r.pop("_id", None)
+    return {"resignation": r}
+
+@api_router.get("/resignations")
+async def get_resignations(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    return {"resignations": await db.resignations.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)}
+
+@api_router.put("/resignations/{rid}")
+async def update_resignation(rid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    await db.resignations.update_one({"id": rid}, {"$set": data})
+    return {"message": "Updated"}
+
+# ----- FINANCE: GST, Vendor ledger, Recurring expenses, Export -----
+@api_router.post("/finance/gst")
+async def add_gst(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    gst = {"id": f"gst-{uuid.uuid4().hex[:8]}", "type": data.get("type","sale"),
+           "amount": float(data.get("amount", 0)), "rate": float(data.get("rate", 18)),
+           "gst_amount": float(data.get("amount", 0)) * float(data.get("rate", 18)) / 100,
+           "ref_no": data.get("ref_no", ""), "notes": data.get("notes", ""),
+           "date": data.get("date", date.today().isoformat()),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.gst_entries.insert_one(gst); gst.pop("_id", None)
+    return {"gst": gst}
+
+@api_router.get("/finance/gst")
+async def get_gst(month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    q = {}
+    if month and year: q["date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    entries = await db.gst_entries.find(q, {"_id": 0}).sort("date", -1).to_list(500)
+    out_total = sum(e['gst_amount'] for e in entries if e['type'] == 'sale')
+    in_total = sum(e['gst_amount'] for e in entries if e['type'] == 'purchase')
+    return {"entries": entries, "output_gst": round(out_total, 2), "input_gst": round(in_total, 2), "net_payable": round(out_total - in_total, 2)}
+
+@api_router.post("/vendors")
+async def create_vendor(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager', 'inventory_manager']: raise HTTPException(status_code=403)
+    v = {"id": f"vnd-{uuid.uuid4().hex[:8]}", "name": data.get("name",""),
+         "contact": data.get("contact", ""), "phone": data.get("phone", ""), "email": data.get("email", ""),
+         "address": data.get("address", ""), "gst_number": data.get("gst_number", ""),
+         "category": data.get("category", "supplier"), "balance": float(data.get("balance", 0)),
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.vendors.insert_one(v); v.pop("_id", None)
+    return {"vendor": v}
+
+@api_router.get("/vendors")
+async def get_vendors(current_user: dict = Depends(get_current_user)):
+    return {"vendors": await db.vendors.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)}
+
+@api_router.post("/vendors/{vid}/transaction")
+async def vendor_transaction(vid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    t = {"id": f"vtxn-{uuid.uuid4().hex[:8]}", "vendor_id": vid,
+         "type": data.get("type", "payment"), "amount": float(data.get("amount", 0)),
+         "notes": data.get("notes", ""), "date": data.get("date", date.today().isoformat()),
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.vendor_transactions.insert_one(t); t.pop("_id", None)
+    delta = -t['amount'] if t['type'] == 'payment' else t['amount']
+    await db.vendors.update_one({"id": vid}, {"$inc": {"balance": delta}})
+    return {"transaction": t}
+
+@api_router.get("/vendors/{vid}/ledger")
+async def vendor_ledger(vid: str, current_user: dict = Depends(get_current_user)):
+    return {"transactions": await db.vendor_transactions.find({"vendor_id": vid}, {"_id": 0}).sort("date", -1).to_list(200)}
+
+@api_router.post("/finance/recurring")
+async def create_recurring(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    r = {"id": f"rec-{uuid.uuid4().hex[:8]}", "name": data.get("name",""),
+         "category": data.get("category", "rent"), "amount": float(data.get("amount", 0)),
+         "frequency": data.get("frequency", "monthly"),
+         "next_due_date": data.get("next_due_date", ""), "active": True,
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.recurring_expenses.insert_one(r); r.pop("_id", None)
+    return {"recurring": r}
+
+@api_router.get("/finance/recurring")
+async def get_recurring(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    return {"recurring": await db.recurring_expenses.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)}
+
+@api_router.delete("/finance/recurring/{rid}")
+async def delete_recurring(rid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager']: raise HTTPException(status_code=403)
+    await db.recurring_expenses.delete_one({"id": rid})
+    return {"message": "Deleted"}
+
+# ----- INVENTORY: Stock, Low-stock alerts, PO, Returns -----
+@api_router.put("/products/{pid}/stock")
+async def update_stock(pid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager']: raise HTTPException(status_code=403)
+    await db.products.update_one({"id": pid}, {"$set": {"stock": int(data.get("stock", 0)),
+        "low_stock_threshold": int(data.get("low_stock_threshold", 10)),
+        "stock_updated_at": datetime.now(timezone.utc).isoformat()}})
+    return {"message": "Stock updated"}
+
+@api_router.get("/products/low-stock")
+async def low_stock(current_user: dict = Depends(get_current_user)):
+    products = await db.products.find({}, {"_id": 0}).to_list(500)
+    low = [p for p in products if (p.get("stock", 0) or 0) <= (p.get("low_stock_threshold", 10) or 10)]
+    return {"products": low, "count": len(low)}
+
+@api_router.post("/purchase-orders")
+async def create_po(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager', 'finance_manager']: raise HTTPException(status_code=403)
+    po = {"id": f"po-{uuid.uuid4().hex[:8]}", "vendor_id": data.get("vendor_id", ""),
+          "vendor_name": data.get("vendor_name", ""), "items": data.get("items", []),
+          "total_amount": float(data.get("total_amount", 0)), "status": "pending",
+          "expected_date": data.get("expected_date", ""),
+          "created_at": datetime.now(timezone.utc).isoformat(), "created_by": current_user['id']}
+    await db.purchase_orders.insert_one(po); po.pop("_id", None)
+    return {"po": po}
+
+@api_router.get("/purchase-orders")
+async def get_pos(current_user: dict = Depends(get_current_user)):
+    return {"pos": await db.purchase_orders.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)}
+
+@api_router.put("/purchase-orders/{pid}")
+async def update_po(pid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager', 'finance_manager']: raise HTTPException(status_code=403)
+    await db.purchase_orders.update_one({"id": pid}, {"$set": data})
+    return {"message": "Updated"}
+
+@api_router.post("/returns")
+async def create_return(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager', 'agent', 'district_manager']: raise HTTPException(status_code=403)
+    r = {"id": f"ret-{uuid.uuid4().hex[:8]}", "order_id": data.get("order_id", ""),
+         "reason": data.get("reason", ""), "type": data.get("type", "return"),
+         "amount": float(data.get("amount", 0)), "status": "pending",
+         "notes": data.get("notes", ""),
+         "created_at": datetime.now(timezone.utc).isoformat(), "created_by": current_user['id']}
+    await db.returns_rto.insert_one(r); r.pop("_id", None)
+    return {"return": r}
+
+@api_router.get("/returns")
+async def get_returns(current_user: dict = Depends(get_current_user)):
+    return {"returns": await db.returns_rto.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)}
+
+@api_router.put("/returns/{rid}")
+async def update_return(rid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager', 'finance_manager']: raise HTTPException(status_code=403)
+    await db.returns_rto.update_one({"id": rid}, {"$set": data})
+    return {"message": "Updated"}
+
+# ----- DIGITAL MARKETING: Platform breakdown -----
+@api_router.get("/campaigns/analytics")
+async def campaign_analytics(month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    q = {}
+    if month and year: q["created_at"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    campaigns = await db.campaigns.find(q, {"_id": 0}).to_list(500)
+    leads_all = await db.campaign_leads.find({}, {"_id": 0}).to_list(2000)
+    # Group by platform
+    plats = {}
+    for c in campaigns:
+        p = c.get("platform", "other")
+        plats.setdefault(p, {"platform": p, "spend": 0, "leads": 0, "conversions": 0, "revenue": 0})
+        plats[p]["spend"] += float(c.get("budget", 0) or 0)
+        plats[p]["leads"] += int(c.get("leads_count", 0) or 0)
+        plats[p]["conversions"] += int(c.get("conversions", 0) or 0)
+    # Compute metrics per platform
+    for p in plats.values():
+        p["cpl"] = round(p["spend"] / p["leads"], 2) if p["leads"] else 0
+        p["conversion_rate"] = round((p["conversions"] / p["leads"]) * 100, 2) if p["leads"] else 0
+    total_spend = sum(p['spend'] for p in plats.values())
+    total_leads = sum(p['leads'] for p in plats.values())
+    total_conv = sum(p['conversions'] for p in plats.values())
+    return {"platforms": list(plats.values()),
+            "summary": {"total_spend": total_spend, "total_leads": total_leads, "total_conversions": total_conv,
+                       "overall_cpl": round(total_spend / total_leads, 2) if total_leads else 0,
+                       "overall_cvr": round((total_conv / total_leads) * 100, 2) if total_leads else 0}}
+
+# ----- SOCIAL MEDIA: Calendar, Influencer add/edit, Post analytics -----
+@api_router.post("/content-calendar")
+async def add_calendar(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist']: raise HTTPException(status_code=403)
+    e = {"id": f"cal-{uuid.uuid4().hex[:8]}", "title": data.get("title",""),
+         "platform": data.get("platform", "instagram"), "content_type": data.get("content_type", "post"),
+         "scheduled_date": data.get("scheduled_date", ""), "status": data.get("status", "scheduled"),
+         "assigned_to": data.get("assigned_to", ""), "notes": data.get("notes", ""),
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.content_calendar.insert_one(e); e.pop("_id", None)
+    return {"entry": e}
+
+@api_router.get("/content-calendar")
+async def get_calendar(current_user: dict = Depends(get_current_user)):
+    return {"entries": await db.content_calendar.find({}, {"_id": 0}).sort("scheduled_date", 1).to_list(500)}
+
+@api_router.put("/content-calendar/{cid}")
+async def update_calendar(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist']: raise HTTPException(status_code=403)
+    await db.content_calendar.update_one({"id": cid}, {"$set": data})
+    return {"message": "Updated"}
+
+@api_router.delete("/content-calendar/{cid}")
+async def delete_calendar(cid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager']: raise HTTPException(status_code=403)
+    await db.content_calendar.delete_one({"id": cid})
+    return {"message": "Deleted"}
+
+@api_router.put("/influencers/{iid}")
+async def update_influencer(iid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'inhouse_telecaller']: raise HTTPException(status_code=403)
+    await db.influencer_outreach.update_one({"id": iid}, {"$set": data})
+    return {"message": "Updated"}
+
+@api_router.delete("/influencers/{iid}")
+async def delete_influencer(iid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager']: raise HTTPException(status_code=403)
+    await db.influencer_outreach.delete_one({"id": iid})
+    return {"message": "Deleted"}
+
+@api_router.post("/posts/{pid}/metrics")
+async def update_post_metrics(pid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_developer']: raise HTTPException(status_code=403)
+    metrics = {"views": int(data.get("views", 0)), "likes": int(data.get("likes", 0)),
+               "comments": int(data.get("comments", 0)), "shares": int(data.get("shares", 0)),
+               "engagement_rate": float(data.get("engagement_rate", 0)),
+               "metrics_updated_at": datetime.now(timezone.utc).isoformat()}
+    await db.content_briefs.update_one({"id": pid}, {"$set": metrics})
+    return {"metrics": metrics}
+
+# ----- CONTENT DEVELOPER: Shoot Plans -----
+@api_router.post("/shoot-plans")
+async def create_shoot_plan(data: dict, current_user: dict = Depends(get_current_user)):
+    p = {"id": f"shp-{uuid.uuid4().hex[:8]}", "title": data.get("title", ""),
+         "shoot_date": data.get("shoot_date", date.today().isoformat()),
+         "location": data.get("location", ""), "items_needed": data.get("items_needed", []),
+         "team": data.get("team", []), "status": "scheduled",
+         "assigned_to": data.get("assigned_to", current_user['id']),
+         "deadline": data.get("deadline", ""), "notes": data.get("notes", ""),
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.shoot_plans.insert_one(p); p.pop("_id", None)
+    return {"plan": p}
+
+@api_router.get("/shoot-plans")
+async def get_shoot_plans(current_user: dict = Depends(get_current_user)):
+    q = {}
+    if current_user['role'] == 'content_developer':
+        q["assigned_to"] = current_user['id']
+    return {"plans": await db.shoot_plans.find(q, {"_id": 0}).sort("shoot_date", 1).to_list(200)}
+
+@api_router.put("/shoot-plans/{pid}")
+async def update_shoot_plan(pid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    await db.shoot_plans.update_one({"id": pid}, {"$set": data})
+    return {"message": "Updated"}
+
+# ----- TARGETS & LEADERBOARDS -----
+@api_router.post("/targets")
+async def set_target(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'sales_manager', 'district_manager', 'hr_manager']: raise HTTPException(status_code=403)
+    t = {"id": f"tgt-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id", ""),
+         "user_name": data.get("user_name", ""),
+         "target_type": data.get("target_type", "orders"),
+         "target_value": float(data.get("target_value", 0)),
+         "month": data.get("month", str(date.today().month)),
+         "year": data.get("year", str(date.today().year)),
+         "created_at": datetime.now(timezone.utc).isoformat(), "set_by": current_user['id']}
+    await db.targets.insert_one(t); t.pop("_id", None)
+    return {"target": t}
+
+@api_router.get("/targets")
+async def get_targets(user_id: str = "", current_user: dict = Depends(get_current_user)):
+    q = {"user_id": user_id} if user_id else {"user_id": current_user['id']}
+    return {"targets": await db.targets.find(q, {"_id": 0}).sort("created_at", -1).to_list(50)}
+
+@api_router.get("/leaderboard/{role}")
+async def get_leaderboard(role: str, month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    coll = ROLE_COLLECTIONS.get(role)
+    if not coll: return {"leaderboard": []}
+    users = await db[coll].find({}, {"_id": 0, "id": 1, "name": 1}).to_list(200)
+    rows = []
+    for u in users:
+        oq = {"created_by": u['id'], "status": "delivered"}
+        if month and year: oq["created_at"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+        orders = await db.crm_orders.find(oq, {"_id": 0}).to_list(500)
+        revenue = sum(o.get('total_amount', 0) for o in orders)
+        comm = await db.commissions.find({"user_id": u['id']}, {"_id": 0}).to_list(500)
+        comm_total = sum(c.get('amount', 0) for c in comm)
+        rows.append({**u, "orders": len(orders), "revenue": revenue, "commission": comm_total})
+    rows.sort(key=lambda x: x['revenue'], reverse=True)
+    return {"leaderboard": rows[:20]}
+
+# ----- CUSTOMER SEARCH -----
+@api_router.get("/customers/search")
+async def search_customers(q: str = "", current_user: dict = Depends(get_current_user)):
+    if not q or len(q) < 2: return {"results": []}
+    rgx = {"$regex": q, "$options": "i"}
+    leads = await db.leads.find({"$or": [{"name": rgx}, {"phone_number": rgx}, {"email": rgx}]},
+                                {"_id": 0}).limit(30).to_list(30)
+    orders = await db.crm_orders.find({"$or": [{"customer_name": rgx}, {"phone_number": rgx}]},
+                                       {"_id": 0}).limit(30).to_list(30)
+    return {"leads": leads, "orders": orders}
+
+# ----- NOTIFICATIONS -----
+@api_router.post("/notifications/create")
+async def create_notification(data: dict, current_user: dict = Depends(get_current_user)):
+    n = {"id": f"ntf-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id", ""),
+         "role": data.get("role", ""), "title": data.get("title", ""),
+         "message": data.get("message", ""), "type": data.get("type", "info"),
+         "link": data.get("link", ""), "read": False,
+         "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.notifications.insert_one(n); n.pop("_id", None)
+    return {"notification": n}
+
+@api_router.get("/notifications")
+async def get_notifications(current_user: dict = Depends(get_current_user)):
+    notes = await db.notifications.find({"$or": [{"user_id": current_user['id']}, {"role": current_user['role']}, {"role": "all"}]},
+                                         {"_id": 0}).sort("created_at", -1).limit(50).to_list(50)
+    unread = len([n for n in notes if not n.get("read")])
+    return {"notifications": notes, "unread": unread}
+
+@api_router.put("/notifications/{nid}/read")
+async def mark_read(nid: str, current_user: dict = Depends(get_current_user)):
+    await db.notifications.update_one({"id": nid}, {"$set": {"read": True}})
+    return {"message": "Read"}
+
+@api_router.post("/notifications/read-all")
+async def mark_all_read(current_user: dict = Depends(get_current_user)):
+    await db.notifications.update_many(
+        {"$or": [{"user_id": current_user['id']}, {"role": current_user['role']}, {"role": "all"}]},
+        {"$set": {"read": True}})
+    return {"message": "All read"}
+
+# ----- ACTIVITY FEED / AUDIT LOG -----
+@api_router.get("/activity-feed")
+async def activity_feed(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    activities = await db.activity_log.find({}, {"_id": 0}).sort("created_at", -1).limit(100).to_list(100)
+    return {"activities": activities}
+
+# ----- SALES FUNNEL & CLV -----
+@api_router.get("/analytics/funnel")
+async def sales_funnel(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager', 'sales_manager', 'district_manager', 'finance_manager']: raise HTTPException(status_code=403)
+    total_leads = await db.leads.count_documents({})
+    contacted = await db.leads.count_documents({"status": {"$in": ["interested", "called", "follow_up"]}})
+    converted = await db.leads.count_documents({"status": "converted"})
+    delivered_orders = await db.crm_orders.count_documents({"status": "delivered"})
+    return {"funnel": [
+        {"stage": "Total Leads", "count": total_leads, "rate": 100},
+        {"stage": "Contacted", "count": contacted, "rate": round((contacted/total_leads)*100, 2) if total_leads else 0},
+        {"stage": "Converted", "count": converted, "rate": round((converted/total_leads)*100, 2) if total_leads else 0},
+        {"stage": "Delivered Orders", "count": delivered_orders, "rate": round((delivered_orders/total_leads)*100, 2) if total_leads else 0}
+    ]}
+
+@api_router.get("/analytics/clv")
+async def customer_lifetime_value(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'finance_manager', 'sales_manager']: raise HTTPException(status_code=403)
+    pipeline = [{"$match": {"status": "delivered"}},
+                {"$group": {"_id": "$phone_number", "total": {"$sum": "$total_amount"},
+                            "orders": {"$sum": 1}, "name": {"$first": "$customer_name"}}},
+                {"$sort": {"total": -1}}, {"$limit": 50}]
+    top = await db.crm_orders.aggregate(pipeline).to_list(50)
+    customers = [{"phone": t["_id"], "name": t["name"], "total_spent": t["total"], "orders": t["orders"]} for t in top]
+    avg_clv = round(sum(c['total_spent'] for c in customers) / len(customers), 2) if customers else 0
+    return {"top_customers": customers, "avg_clv": avg_clv}
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])
 
@@ -2978,6 +3411,18 @@ async def startup():
     await db.finance_ledger.create_index("created_at")
     await db.expenses.create_index("status")
     await db.payroll.create_index([("month", 1), ("year", 1)])
+    await db.notifications.create_index("user_id")
+    await db.notifications.create_index("role")
+    await db.notifications.create_index("read")
+    await db.shoot_plans.create_index("assigned_to")
+    await db.shoot_plans.create_index("shoot_date")
+    await db.targets.create_index("user_id")
+    await db.gst_entries.create_index("date")
+    await db.vendor_transactions.create_index("vendor_id")
+    await db.content_calendar.create_index("scheduled_date")
+    await db.purchase_orders.create_index("status")
+    await db.returns_rto.create_index("status")
+    await db.activity_log.create_index("created_at")
     await db.attendance.create_index([("user_id", 1), ("date", 1)])
     await db.employee_tasks.create_index([("user_id", 1), ("date", 1)])
     await db.fund_requests.create_index("status")

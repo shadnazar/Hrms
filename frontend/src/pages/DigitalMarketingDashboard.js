@@ -14,6 +14,7 @@ import { LogOut, Loader2, Megaphone, Users, TrendingUp, Target, Plus } from "luc
 import RoleGuidelines from "../components/RoleGuidelines";
 import MonthFilter, { filterByMonth } from "../components/MonthFilter";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -26,7 +27,8 @@ export default function DigitalMarketingDashboard() {
   const [loading, setLoading] = useState(true);
   const [showCampaign, setShowCampaign] = useState(false);
   const [showLead, setShowLead] = useState(false);
-  const [campForm, setCampForm] = useState({name:"",manager:"",objective:"",budget:0,status:"running"});
+  const [campForm, setCampForm] = useState({name:"",manager:"",objective:"",budget:0,status:"running",platform:"facebook"});
+  const [analytics, setAnalytics] = useState({platforms:[],summary:{}});
   const [leadForm, setLeadForm] = useState({campaign_id:"",name:"",phone:"",email:"",type:"customer",department:"sales_manager",notes:""});
   const [month, setMonth] = useState((new Date().getMonth()+1).toString());
   const [year, setYear] = useState(new Date().getFullYear().toString());
@@ -37,11 +39,12 @@ export default function DigitalMarketingDashboard() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [c, l] = await Promise.all([
+      const [c, l, a] = await Promise.all([
         axios.get(`${API}/campaigns`).catch(()=>({data:{campaigns:[]}})),
-        axios.get(`${API}/campaign-leads`).catch(()=>({data:{leads:[]}}))
+        axios.get(`${API}/campaign-leads`).catch(()=>({data:{leads:[]}})),
+        axios.get(`${API}/campaigns/analytics`).catch(()=>({data:{platforms:[],summary:{}}}))
       ]);
-      setCampaigns(c.data.campaigns||[]); setLeads(l.data.leads||[]);
+      setCampaigns(c.data.campaigns||[]); setLeads(l.data.leads||[]); setAnalytics(a.data);
     } catch {}
     setLoading(false);
   }, []);
@@ -69,7 +72,7 @@ export default function DigitalMarketingDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Digital Marketing - {user.name}</p></div>
-          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
+          <div className="flex items-center gap-2"><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -88,6 +91,7 @@ export default function DigitalMarketingDashboard() {
             <TabsTrigger value="campaigns" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Campaigns</TabsTrigger>
             <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Leads ({totalLeads})</TabsTrigger>
             <TabsTrigger value="reports" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Reports</TabsTrigger>
+            <TabsTrigger value="analytics" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-analytics">Analytics</TabsTrigger>
           </TabsList>
 
           {/* CAMPAIGNS */}
@@ -141,6 +145,23 @@ export default function DigitalMarketingDashboard() {
             <h4 className="font-heading text-sm font-medium mb-2">Department Distribution</h4>
             <div className="space-y-1">{["sales_manager","district_manager","hr_manager","hiring"].map(dept=>{const count=leads.filter(l=>l.department===dept).length;return count>0?(<div key={dept} className="flex justify-between items-center bg-[#F9F8F6] rounded-lg p-2"><span className="text-xs capitalize">{dept.replace(/_/g," ")}</span><span className="font-semibold text-xs">{count} leads</span></div>):null;})}</div>
           </div></TabsContent>
+
+          {/* ANALYTICS */}
+          <TabsContent value="analytics"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Platform Analytics — CPL / Conversion Rate / Spend</h3>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Total Spend</p><p className="font-heading text-xl font-bold text-[#3B5249]">Rs.{analytics.summary?.total_spend||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Total Leads</p><p className="font-heading text-xl font-bold">{analytics.summary?.total_leads||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Conversions</p><p className="font-heading text-xl font-bold text-[#6B8E6B]">{analytics.summary?.total_conversions||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Overall CPL</p><p className="font-heading text-xl font-bold text-[#A66E4E]">Rs.{analytics.summary?.overall_cpl||0}</p></div>
+              <div className="bg-[#F9F8F6] rounded-xl p-3 text-center"><p className="text-[9px] uppercase">Overall CVR</p><p className="font-heading text-xl font-bold text-[#D4A373]">{analytics.summary?.overall_cvr||0}%</p></div>
+            </div>
+            {(analytics.platforms||[]).length === 0 ? <p className="text-center py-4 text-[#59615D] text-sm">No platform data yet — add platform when creating campaigns</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Platform","Spend","Leads","Conversions","CPL","Conv. Rate"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{(analytics.platforms||[]).map(p=>(
+                  <tr key={p.platform} className="border-b" data-testid={`platform-${p.platform}`}><td className="p-2 font-medium capitalize">{p.platform}</td><td className="p-2">Rs.{p.spend}</td><td className="p-2">{p.leads}</td><td className="p-2">{p.conversions}</td><td className="p-2">Rs.{p.cpl}</td><td className="p-2">{p.conversion_rate}%</td></tr>
+                ))}</tbody></table></div>}
+          </div></TabsContent>
         </Tabs>
       </div>
 
@@ -150,6 +171,7 @@ export default function DigitalMarketingDashboard() {
           <div><Label className="text-xs">Campaign Name</Label><Input value={campForm.name} onChange={e=>setCampForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="campaign-name-input"/></div>
           <div><Label className="text-xs">Manager</Label><Input value={campForm.manager} onChange={e=>setCampForm(f=>({...f,manager:e.target.value}))} className="rounded-xl"/></div>
           <div><Label className="text-xs">Objective</Label><Textarea value={campForm.objective} onChange={e=>setCampForm(f=>({...f,objective:e.target.value}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs">Platform</Label><Select value={campForm.platform} onValueChange={v=>setCampForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl" data-testid="campaign-platform-select"><SelectValue/></SelectTrigger><SelectContent>{["facebook","instagram","google","youtube","linkedin","whatsapp","other"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select></div>
           <div><Label className="text-xs">Budget (Rs.)</Label><Input type="number" value={campForm.budget} onChange={e=>setCampForm(f=>({...f,budget:Number(e.target.value)}))} className="rounded-xl"/></div>
           <Button onClick={createCampaign} className="w-full rounded-full bg-[#3B5249] text-white">Create Campaign</Button>
         </div>

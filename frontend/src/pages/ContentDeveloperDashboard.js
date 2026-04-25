@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Video, Film, Palette, Upload, Link, Check } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
 
 const API = "/api";
 const PRIORITY_COLORS = { P1: "bg-red-100 text-red-800", P2: "bg-yellow-100 text-yellow-800", P3: "bg-green-100 text-green-800" };
@@ -26,15 +27,20 @@ export default function ContentDeveloperDashboard() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [uploadType, setUploadType] = useState("video");
   const [uploadLink, setUploadLink] = useState("");
+  const [shootPlans, setShootPlans] = useState([]);
+  const [showShoot, setShowShoot] = useState(false);
+  const [shootForm, setShootForm] = useState({title:"",shoot_date:new Date().toISOString().slice(0,10),location:"",deadline:"",notes:""});
 
   const fetchData = useCallback(async () => {
     try {
-      const [ct, gt] = await Promise.all([
+      const [ct, gt, sp] = await Promise.all([
         axios.get(`${API}/content/my-tasks`).catch(() => ({ data: { tasks: [] } })),
-        axios.get(`${API}/tasks`).catch(() => ({ data: { tasks: [] } }))
+        axios.get(`${API}/tasks`).catch(() => ({ data: { tasks: [] } })),
+        axios.get(`${API}/shoot-plans`).catch(() => ({ data: { plans: [] } }))
       ]);
       setTasks(ct.data.tasks || []);
       setGeneralTasks(gt.data.tasks || []);
+      setShootPlans(sp.data.plans || []);
     } catch {}
     setLoading(false);
   }, []);
@@ -61,7 +67,7 @@ export default function ContentDeveloperDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Content Developer - {user.name}</p></div>
-          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1" />Logout</Button></div>
+          <div className="flex items-center gap-2"><NotificationBell /><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1" />Logout</Button></div>
         </div>
       </div>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4">
@@ -78,6 +84,7 @@ export default function ContentDeveloperDashboard() {
             <TabsTrigger value="pending" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Active ({pending.length})</TabsTrigger>
             <TabsTrigger value="completed" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Completed ({completed.length})</TabsTrigger>
             <TabsTrigger value="general" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">General Tasks</TabsTrigger>
+            <TabsTrigger value="shoots" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="cd-tab-shoots">Shoot Plans ({shootPlans.length})</TabsTrigger>
           </TabsList>
 
           {/* ACTIVE TASKS */}
@@ -138,8 +145,34 @@ export default function ContentDeveloperDashboard() {
               <div key={t.id} className="bg-white rounded-xl border border-[#E5E3DB] p-3"><p className="font-medium text-xs">{t.title}</p><p className="text-[10px] text-[#59615D]">{t.description || t.content}</p><Badge className={`text-[8px] mt-1 ${t.status==='completed'?'bg-green-100 text-green-800':'bg-yellow-100 text-yellow-800'}`}>{t.status}</Badge></div>
             ))}</div>}
           </TabsContent>
+
+          {/* SHOOT PLANS */}
+          <TabsContent value="shoots">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between mb-3"><h3 className="font-heading font-medium">Shoot Plans & Deadlines</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowShoot(true)} data-testid="add-shoot-btn">+ Add Plan</Button></div>
+              {shootPlans.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No shoot plans</p> :
+                <div className="space-y-2">{shootPlans.map(p=>(
+                  <div key={p.id} className="border border-[#E5E3DB] rounded-xl p-3 flex justify-between items-center" data-testid={`shoot-${p.id}`}>
+                    <div><p className="font-medium text-sm">{p.title} <Badge className="text-[8px] ml-1">{p.status}</Badge></p><p className="text-[10px] text-[#59615D]">📅 {p.shoot_date} {p.location?`📍 ${p.location}`:''} {p.deadline?`⏰ Due: ${p.deadline}`:''}</p>{p.notes&&<p className="text-[9px] text-[#A66E4E]">{p.notes}</p>}</div>
+                    <Select value={p.status} onValueChange={async(v)=>{await axios.put(`${API}/shoot-plans/${p.id}`,{status:v}); fetchData();}}><SelectTrigger className="h-7 w-24 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent>{["scheduled","in_progress","completed","cancelled"].map(s=><SelectItem key={s} value={s} className="text-xs">{s.replace("_"," ")}</SelectItem>)}</SelectContent></Select>
+                  </div>
+                ))}</div>}
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
+
+      {/* SHOOT DIALOG */}
+      <Dialog open={showShoot} onOpenChange={setShowShoot}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Shoot Plan</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Input placeholder="Title" value={shootForm.title} onChange={e=>setShootForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="shoot-title-input"/>
+          <div><Label className="text-xs">Shoot Date</Label><Input type="date" value={shootForm.shoot_date} onChange={e=>setShootForm(f=>({...f,shoot_date:e.target.value}))} className="rounded-xl"/></div>
+          <Input placeholder="Location" value={shootForm.location} onChange={e=>setShootForm(f=>({...f,location:e.target.value}))} className="rounded-xl"/>
+          <div><Label className="text-xs">Deadline</Label><Input type="date" value={shootForm.deadline} onChange={e=>setShootForm(f=>({...f,deadline:e.target.value}))} className="rounded-xl"/></div>
+          <Input placeholder="Notes" value={shootForm.notes} onChange={e=>setShootForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={async()=>{if(!shootForm.title)return toast.error("Title required");try{await axios.post(`${API}/shoot-plans`,shootForm); toast.success("Added");setShowShoot(false);setShootForm({title:"",shoot_date:new Date().toISOString().slice(0,10),location:"",deadline:"",notes:""}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="shoot-submit">Add</Button>
+        </div>
+      </DialogContent></Dialog>
 
       {/* UPLOAD DIALOG */}
       <Dialog open={showUpload} onOpenChange={setShowUpload}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Upload {uploadType === "video" ? "Raw Video" : uploadType === "edit" ? "Edited Video" : uploadType === "design" ? "Design" : "Post Link"}</DialogTitle></DialogHeader>

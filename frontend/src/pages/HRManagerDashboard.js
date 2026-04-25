@@ -13,6 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Users, IndianRupee, Check, X, Calendar, Phone, Target, Plus, Mail, Send, FileText, AlertTriangle, CreditCard } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
 import AttendanceCheckIn from "../components/AttendanceCheckIn";
+import NotificationBell from "../components/NotificationBell";
+import GlobalSearch from "../components/GlobalSearch";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -33,6 +35,8 @@ export default function HRManagerDashboard() {
   const [attendance, setAttendance] = useState([]);
   const [hiringCandidates, setHiringCandidates] = useState([]);
   const [employeeTasks, setEmployeeTasks] = useState([]);
+  const [birthdays, setBirthdays] = useState({today:[],upcoming:[]});
+  const [resignations, setResignations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payrollMonth, setPayrollMonth] = useState((new Date().getMonth()+1).toString());
   const [payrollYear, setPayrollYear] = useState(new Date().getFullYear().toString());
@@ -77,6 +81,13 @@ export default function HRManagerDashboard() {
         setAttendance(att.data.records||[]); setHiringCandidates(hire.data.entries||[]);
         setEmployeeTasks(et.data.tasks||[]);
         if (allcl.data.call_logs?.length) setCallLogs(allcl.data.call_logs);
+      } catch {}
+      try {
+        const [bd, rg] = await Promise.all([
+          axios.get(`${API}/employees/birthdays`).catch(()=>({data:{today:[],upcoming:[]}})),
+          axios.get(`${API}/resignations`).catch(()=>({data:{resignations:[]}}))
+        ]);
+        setBirthdays(bd.data); setResignations(rg.data.resignations||[]);
       } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -161,6 +172,8 @@ export default function HRManagerDashboard() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl sm:text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">HR Manager - {user.name}</p></div>
           <div className="flex items-center gap-2">
+            <GlobalSearch />
+            <NotificationBell />
             <AttendanceCheckIn />
             <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1"/>Logout</Button>
           </div>
@@ -189,7 +202,7 @@ export default function HRManagerDashboard() {
 
         <Tabs defaultValue="employees" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"complaints",l:`Complaints (${complaints.filter(c=>c.status!=='resolved').length})`},{v:"hiring",l:"Hiring"},{v:"calllogs",l:"Call Logs"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
+            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"birthdays",l:"Birthdays"},{v:"resignations",l:"Resignations"},{v:"complaints",l:`Complaints (${complaints.filter(c=>c.status!=='resolved').length})`},{v:"hiring",l:"Hiring"},{v:"calllogs",l:"Call Logs"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`hr-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -360,6 +373,32 @@ export default function HRManagerDashboard() {
                 </div>
               </div>
             ))}</div>}
+          </div></TabsContent>
+
+          {/* BIRTHDAYS */}
+          <TabsContent value="birthdays"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Birthdays & Anniversaries</h3>
+            {birthdays.today.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No birthdays/anniversaries today</p> :
+              <div className="space-y-2" data-testid="birthday-list">{birthdays.today.map((b,i)=>(
+                <div key={i} className={`border rounded-xl p-3 ${b.type==='birthday'?'border-pink-300 bg-pink-50':'border-blue-300 bg-blue-50'}`}>
+                  <div className="flex justify-between items-center"><p className="font-medium text-sm">{b.name} <Badge className={`text-[8px] ml-2 ${b.type==='birthday'?'bg-pink-200':'bg-blue-200'}`}>{b.type==='birthday'?'🎂 Birthday':`🎉 ${b.years}yr Anniversary`}</Badge></p><p className="text-xs text-[#59615D]">{b.email}</p></div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+
+          {/* RESIGNATIONS */}
+          <TabsContent value="resignations"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Resignations ({resignations.length})</h3>
+            {resignations.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No resignations</p> :
+              <div className="space-y-2" data-testid="resignation-list">{resignations.map(r => (
+                <div key={r.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2">
+                  <div><p className="font-medium text-sm">{r.user_name}</p><p className="text-xs text-[#59615D]">Reason: {r.reason} | Last day: {r.last_working_day || `+${r.notice_days}d`}</p></div>
+                  <div className="flex gap-2 items-center"><Badge className={`text-[9px] ${r.status==='accepted'?'bg-green-100 text-green-800':r.status==='rejected'?'bg-red-100 text-red-800':'bg-yellow-100 text-yellow-800'}`}>{r.status}</Badge>
+                    {r.status==='pending' && <><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={async()=>{await axios.put(`${API}/resignations/${r.id}`,{status:'accepted'}); fetchData();}}><Check className="w-3 h-3"/></Button>
+                      <Button size="sm" variant="outline" className="rounded-full text-xs h-7" onClick={async()=>{await axios.put(`${API}/resignations/${r.id}`,{status:'rejected'}); fetchData();}}><X className="w-3 h-3"/></Button></>}
+                  </div>
+                </div>
+              ))}</div>}
           </div></TabsContent>
 
           {/* COMPLAINTS */}
