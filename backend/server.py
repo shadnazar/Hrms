@@ -275,7 +275,9 @@ async def proxy_login(user_id: str, current_user: dict = Depends(get_current_use
                 "telecaller":"/telecaller","agent":"/agent","finance_manager":"/finance",
                 "hr_manager":"/hr-manager","social_media_manager":"/social-media",
                 "inhouse_telecaller":"/influencer-outreach","content_strategist":"/content-strategist",
-                "videographer":"/videographer","editor":"/editor"
+                "content_developer":"/content-developer","inventory_manager":"/inventory",
+                "digital_marketing_manager":"/digital-marketing",
+                "assistant_sales_manager":"/assistant-sm","assistant_district_manager":"/assistant-dm"
             }.get(role, "/login")
             return {"token": token, "user": ud, "route": route}
     raise HTTPException(status_code=404, detail="User not found")
@@ -2991,7 +2993,7 @@ async def delete_order(oid: str, data: dict, current_user: dict = Depends(get_cu
     await db.commissions.delete_many({"order_id": oid})
     return {"message": f"Order {oid} deleted"}
 
-# ==================== HR CALL LOG ====================
+# ==================== HR CALL LOG (legacy POST kept for backward compat) ====================
 @api_router.post("/hr/call-log")
 async def hr_log_call(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin', 'hr_manager']:
@@ -3002,16 +3004,16 @@ async def hr_log_call(data: dict, current_user: dict = Depends(get_current_user)
            "interview_status": data.get("interview_status","pending"),
            "remarks": data.get("remarks",""), "forward_to": data.get("forward_to",""),
            "next_follow_up": data.get("next_follow_up",""),
+           "contact_name": data.get("candidate_name",""), "purpose": "candidate_followup",
+           "outcome": data.get("status","contacted"), "duration_min": 0,
+           "linked_candidate_id": "", "next_action": data.get("remarks",""),
+           "next_action_date": data.get("next_follow_up",""),
+           "notes": data.get("remarks",""), "call_date": date.today().isoformat(),
+           "caller_id": current_user['id'], "caller_name": current_user.get('name',''),
            "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
            "created_at": datetime.now(timezone.utc).isoformat()}
     await db.hr_call_logs.insert_one(log); log.pop("_id", None)
     return {"call_log": log}
-
-@api_router.get("/hr/call-logs")
-async def get_hr_call_logs(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin', 'hr_manager']:
-        raise HTTPException(status_code=403)
-    return {"call_logs": await db.hr_call_logs.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
 
 @api_router.put("/hr/call-log/{lid}")
 async def update_hr_call_log(lid: str, data: dict, current_user: dict = Depends(get_current_user)):

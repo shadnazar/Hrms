@@ -104,7 +104,27 @@ React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI + SMTP
 - Hard Reset: AMVPA2478F@123 (48hr delay)
 
 
-## What's Been Implemented (Iteration 10 — Apr 2026 — Batches 2-6 COMPLETE)
+## What's Been Implemented (Iteration 11 — Apr 2026 — HR Calls + Hiring Forwarding + Direct Login Fix)
+
+### HR call logging + hiring forwarding (per user request)
+- Enhanced hiring candidate model: `qualification, skills, expected_salary, interview_date, source, forwarded_to, forwarded_to_name, forwarded_role, forwarded_at`
+- New endpoint: `POST /api/hiring/forward/{cid}` — HR forwards candidate to SM/DM, triggers notification
+- New endpoint: `POST/GET /api/hr/call-logs` — HR logs own calls (interview, candidate_followup, employee_comm, offer); auto-updates linked candidate status (scheduled_interview→interviewed, accepted_offer→selected, rejected_offer→rejected)
+- New endpoint: `GET /api/hr/managers-for-forwarding` — lists SMs and DMs for the forward dropdown
+- Unified `/api/call-logs/all` now also includes `hr_call` source
+- HR Dashboard: full hiring tab (Add/Edit candidate dialog with all fields, Status select, Forward dialog with target manager picker, Log Call button per candidate) + new "My Calls" tab + "Forwarded" stat in summary
+- SM/DM dashboards: forwarded candidates auto-appear with "→ {Manager Name}" badge
+
+### Direct Login from Admin Panel — FIXED
+- The `/api/admin/proxy-login/{user_id}` route map was missing entries for: `content_developer`, `inventory_manager`, `digital_marketing_manager`, `assistant_sales_manager`, `assistant_district_manager` (and still referenced obsolete `videographer`/`editor`)
+- Now correctly routes all 6: `/content-strategist`, `/content-developer`, `/inventory`, `/digital-marketing`, `/assistant-sm`, `/assistant-dm`
+- Verified end-to-end with curl for all 6 roles
+
+### Bug Fixes
+- Removed duplicate `GET /api/hr/call-logs` definition (FastAPI was using older legacy version, now uses the richer one with linked_candidate_id auto-status-update)
+- Legacy `POST /api/hr/call-log` (singular) backfills new schema fields for backward compatibility
+
+
 
 ### Batch 2 (HR + Finance):
 - HR new tabs: **Birthdays/Anniversaries** (auto-detected by DOB/joining_date), **Resignations** (pending/accepted/rejected)
