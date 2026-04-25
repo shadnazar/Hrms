@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Users, ShoppingBag, IndianRupee, ClipboardList, BookOpen, Plus, Loader2, PhoneCall, MessageSquare, Package } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import MonthFilter, { filterByMonth } from "../components/MonthFilter";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 
@@ -27,6 +29,10 @@ export default function SalesManagerDashboard() {
   const [instructions, setInstructions] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[],total_repeat:0,total_relationship:0});
+  const [hiringCandidates, setHiringCandidates] = useState([]);
+  const [callLogs, setCallLogs] = useState([]);
+  const [month, setMonth] = useState((new Date().getMonth()+1).toString());
+  const [year, setYear] = useState(new Date().getFullYear().toString());
   const [loading, setLoading] = useState(true);
   const [showAddTC, setShowAddTC] = useState(false);
   const [showAddTask, setShowAddTask] = useState(false);
@@ -46,6 +52,8 @@ export default function SalesManagerDashboard() {
       setStats(s.data.stats); setTelecallers(tc.data.telecallers); setOrders(o.data.orders);
       setCommissions(c.data.commissions); setTasks(t.data.tasks); setInstructions(i.data.instructions); setContacts(co.data.contacts);
       try { const fu = await axios.get(`${API}/leads/follow-ups`); setFollowUps(fu.data); } catch {}
+      try { const hc = await axios.get(`${API}/hiring/candidates`); setHiringCandidates(hc.data.entries||[]); } catch {}
+      try { const cl = await axios.get(`${API}/call-logs/all`); setCallLogs(cl.data.call_logs||[]); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,6 +63,15 @@ export default function SalesManagerDashboard() {
   const handleAddTC = async () => { if (!tcForm.name||!tcForm.email) return toast.error("Fill fields"); try { await axios.post(`${API}/telecallers`, tcForm); toast.success("Added"); setShowAddTC(false); setTcForm({name:"",email:"",password:"",language:""}); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); } };
   const handleAddTask = async () => { if (!taskForm.title||!taskForm.assigned_to) return toast.error("Fill fields"); try { await axios.post(`${API}/tasks`, taskForm); toast.success("Created"); setShowAddTask(false); fetchData(); } catch { toast.error("Failed"); } };
   const handleAddInstruction = async () => { if (!instForm.title||!instForm.content) return toast.error("Fill fields"); try { await axios.post(`${API}/instructions`, instForm); toast.success("Created"); setShowAddInstruction(false); setInstForm({title:"",content:"",category:"calling",target_role:"telecaller"}); fetchData(); } catch { toast.error("Failed"); } };
+
+  const filteredOrders = filterByMonth(orders, month, year);
+  const filteredCommissions = filterByMonth(commissions, month, year);
+  const filteredCallLogs = filterByMonth(callLogs, month, year);
+  const monthRevenue = filteredOrders.filter(o=>o.status==="delivered").reduce((s,o)=>s+(o.total_amount||0),0);
+  const tcCandidates = hiringCandidates.filter(c => c.status !== "hired" && c.status !== "rejected");
+
+  const hireCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"hire"}); toast.success("Hired!"); fetchData(); } catch(e){ toast.error(e.response?.data?.detail||"Failed"); } };
+  const rejectCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"reject"}); toast.success("Rejected"); fetchData(); } catch{ toast.error("Failed"); } };
   const handleAddContact = async () => { if (!contactForm.name) return toast.error("Name required"); try { await axios.post(`${API}/contacts`, contactForm); toast.success("Added"); setShowAddContact(false); setContactForm({name:"",phone:"",email:"",type:"influencer",notes:""}); fetchData(); } catch { toast.error("Failed"); } };
   const approveOrder = async (id) => { try { await axios.put(`${API}/orders/${id}/approve`); toast.success("Approved!"); fetchData(); } catch (e) { toast.error(e.response?.data?.detail||"Failed"); } };
   const markPaid = async (id) => { try { await axios.put(`${API}/commissions/${id}/pay`, {paid_via:"bank_transfer"}); toast.success("Paid"); fetchData(); } catch { toast.error("Failed"); } };
@@ -66,19 +83,23 @@ export default function SalesManagerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Sales Manager - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button>
+          <div className="flex items-center gap-2">
+            <AttendanceCheckIn />
+            <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button>
+          </div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
         <RoleGuidelines role="sales_manager" />
+        <MonthFilter month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          {[{l:"Orders",v:stats.total_orders||0,i:ShoppingBag},{l:"Pending",v:stats.pending_orders||0,i:ClipboardList},{l:"Telecallers",v:stats.telecaller_count||0,i:Users},{l:"Leads",v:stats.total_leads||0,i:PhoneCall},{l:"Revenue",v:`Rs.${stats.total_revenue||0}`,i:IndianRupee}].map((s,i)=>(
+          {[{l:"Orders",v:filteredOrders.length,i:ShoppingBag},{l:"Pending",v:filteredOrders.filter(o=>o.status==='pending').length,i:ClipboardList},{l:"Telecallers",v:telecallers.length,i:Users},{l:"Hire Queue",v:tcCandidates.length,i:PhoneCall},{l:"Revenue",v:`Rs.${monthRevenue}`,i:IndianRupee}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3 text-[#3B5249]"/><p className="font-heading text-2xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase">{s.l}</p></div>
           ))}
         </div>
         <Tabs defaultValue="telecallers" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap">
-            {[{v:"telecallers",l:"Telecallers"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"hiring",l:"Today Hire"},{v:"tasks",l:"Tasks"},{v:"instructions",l:"Instructions"},{v:"orders",l:"Orders"},{v:"commissions",l:"Commissions"},{v:"contacts",l:"Contacts"}].map(t=>(
+            {[{v:"telecallers",l:"Telecallers"},{v:"repeat",l:`Repeat (${followUps.total_repeat})`},{v:"relationship",l:`Relation (${followUps.total_relationship})`},{v:"hiring",l:`Hiring (${tcCandidates.length})`},{v:"calllogs",l:`Call Logs (${filteredCallLogs.length})`},{v:"tasks",l:"Tasks"},{v:"instructions",l:"Instructions"},{v:"orders",l:"Orders"},{v:"commissions",l:"Commissions"},{v:"contacts",l:"Contacts"}].map(t=>(
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -90,9 +111,30 @@ export default function SalesManagerDashboard() {
           </div></TabsContent>
           {/* TODAY HIRE */}
           <TabsContent value="hiring" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Today Hire — Telecaller Candidates</h3>
-            <p className="text-xs text-[#59615D] mb-4">Candidates sent by HR/In-House telecaller for your review</p>
-            <p className="text-center py-6 text-[#59615D] text-sm">Candidates will appear here when sent by HR. Use Hire/Reject buttons to process.</p>
+            <h3 className="font-heading text-lg font-medium mb-4">Today Hire — Telecaller Candidates ({tcCandidates.length})</h3>
+            <p className="text-xs text-[#59615D] mb-4">Candidates from HR/In-House telecaller. Hire creates user, sends welcome letter.</p>
+            {tcCandidates.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No candidates pending</p> :
+              <div className="space-y-2" data-testid="sm-hiring-list">{tcCandidates.map(c=>(
+                <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2" data-testid={`sm-cand-${c.id}`}>
+                  <div><p className="font-medium text-sm">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></p>
+                    <p className="text-xs text-[#59615D]">{c.phone} | {c.location} {c.experience?`| Exp: ${c.experience}`:""}</p>
+                    {c.notes && <p className="text-[10px] text-[#A66E4E]">{c.notes}</p>}
+                  </div>
+                  <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='selected'||c.status==='interviewed'?'bg-blue-100 text-blue-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
+                    <Button size="sm" className="rounded-full text-[10px] bg-[#6B8E6B] text-white h-6" onClick={()=>hireCandidate(c.id)} data-testid={`sm-hire-${c.id}`}>Hire</Button>
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 text-red-500" onClick={()=>rejectCandidate(c.id)}>Reject</Button>
+                  </div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+          {/* CALL LOGS */}
+          <TabsContent value="calllogs" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Call Logs ({filteredCallLogs.length})</h3>
+            {filteredCallLogs.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No call logs for selected period</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Type","Caller","Contact","Phone","Status","Notes"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{filteredCallLogs.slice(0,200).map((c,i)=>(
+                  <tr key={c.id||i} className="border-b border-[#E5E3DB]"><td className="p-2">{(c.created_at||c.call_date||'').slice(0,10)}</td><td className="p-2"><Badge variant="outline" className="text-[8px]">{c.type}</Badge></td><td className="p-2">{c.caller_name||c.user_name||'-'}</td><td className="p-2 font-medium">{c.contact_name||c.influencer_name||'-'}</td><td className="p-2">{c.phone||'-'}</td><td className="p-2">{c.status||'-'}</td><td className="p-2 text-[10px]">{(c.details||c.notes||'').slice(0,60)}</td></tr>
+                ))}</tbody></table></div>}
           </div></TabsContent>
           {/* REPEAT ORDERS */}
           <TabsContent value="repeat" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">

@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Phone, Plus, Target, Calendar, ClipboardList, UserPlus, Users, TrendingUp } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 
@@ -91,7 +92,7 @@ export default function InHouseTelecallerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">In-House Telecaller - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1" />Logout</Button>
+          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1" />Logout</Button></div>
         </div>
       </div>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4">

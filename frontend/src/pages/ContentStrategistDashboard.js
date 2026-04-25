@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, FileText, Loader2, Upload, Link, Video, Film, UserCheck } from "lucide-react";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 
@@ -28,8 +29,10 @@ export default function ContentStrategistDashboard() {
   const [forwardForm, setForwardForm] = useState({ videographer_name: "", editor_name: "", production_notes: "" });
   const [showCreateBrief, setShowCreateBrief] = useState(false);
   const [briefForm, setBriefForm] = useState({ title: "", description: "", content_type: "video", pillar_name: "", script: "", needs_shoot: true, production_notes: "", due_date: "", videographer_name: "", editor_name: "" });
-  const [videographers, setVideographers] = useState([]);
-  const [editors, setEditors] = useState([]);
+  const [contentDevs, setContentDevs] = useState([]);
+  // Legacy variables retained for backward compatibility with existing UI
+  const videographers = contentDevs;
+  const editors = contentDevs;
 
   const fetchData = useCallback(async () => {
     try {
@@ -39,10 +42,9 @@ export default function ContentStrategistDashboard() {
         axios.get(`${API}/hr-team`).catch(()=>({data:{hr_team:[]}}))
       ]);
       setBriefs(br.data.briefs);
-      // Try to get videographers and editors from all-users or hr-team
-      try { const vu = await axios.get(`${API}/all-users`); 
-        setVideographers(vu.data.users?.filter(u=>u.role==="videographer")||[]);
-        setEditors(vu.data.users?.filter(u=>u.role==="editor")||[]);
+      // Get content developers (replaces old videographer/editor roles)
+      try { const vu = await axios.get(`${API}/all-users`);
+        setContentDevs(vu.data.users?.filter(u=>u.role==="content_developer")||[]);
       } catch { /* non-admin, use defaults */ }
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -101,7 +103,7 @@ export default function ContentStrategistDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl sm:text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Content Strategist - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1 sm:mr-2"/>Logout</Button>
+          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1 sm:mr-2"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">

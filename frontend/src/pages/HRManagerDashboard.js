@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Users, IndianRupee, Check, X, Calendar, Phone, Target, Plus, Mail, Send, FileText, AlertTriangle, CreditCard } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -61,19 +62,21 @@ export default function HRManagerDashboard() {
       setEmployees(emp.data.employees); setPayroll(pr.data.payroll);
       setLeaves(lv.data.leaves); setComplaints(cp.data.complaints);
       setCallLogs(cl.data.call_logs); setDailyGoals(dg.data.goals);
-      try { const [cs, au, adv, cm, att, hire, et] = await Promise.all([
+      try { const [cs, au, adv, cm, att, hire, et, allcl] = await Promise.all([
         axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[]}})),
         axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}})),
         axios.get(`${API}/advances`).catch(()=>({data:{advances:[]}})),
         axios.get(`${API}/hr/communications`).catch(()=>({data:{communications:[]}})),
         axios.get(`${API}/attendance`).catch(()=>({data:{records:[]}})),
         axios.get(`${API}/hiring/candidates`).catch(()=>({data:{entries:[]}})),
-        axios.get(`${API}/employee-tasks`).catch(()=>({data:{tasks:[]}}))
+        axios.get(`${API}/employee-tasks`).catch(()=>({data:{tasks:[]}})),
+        axios.get(`${API}/call-logs/all`).catch(()=>({data:{call_logs:[]}}))
       ]);
         setCommSummary(cs.data); setAllUsers(au.data.users||[]);
         setAdvances(adv.data.advances||[]); setCommunications(cm.data.communications||[]);
         setAttendance(att.data.records||[]); setHiringCandidates(hire.data.entries||[]);
         setEmployeeTasks(et.data.tasks||[]);
+        if (allcl.data.call_logs?.length) setCallLogs(allcl.data.call_logs);
       } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -157,7 +160,10 @@ export default function HRManagerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl sm:text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">HR Manager - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1"/>Logout</Button>
+          <div className="flex items-center gap-2">
+            <AttendanceCheckIn />
+            <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-1"/>Logout</Button>
+          </div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -183,7 +189,7 @@ export default function HRManagerDashboard() {
 
         <Tabs defaultValue="employees" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"hiring",l:"Hiring"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
+            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"complaints",l:`Complaints (${complaints.filter(c=>c.status!=='resolved').length})`},{v:"hiring",l:"Hiring"},{v:"calllogs",l:"Call Logs"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`hr-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -262,9 +268,16 @@ export default function HRManagerDashboard() {
           <TabsContent value="attendance"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Attendance</h3>
               <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setAttForm({user_id:"",user_name:"",date:new Date().toISOString().slice(0,10),login_time:"09:30",logout_time:"18:00",status:"present"});setShowAttendance(true);}} data-testid="mark-attendance-btn"><Plus className="w-3 h-3 mr-1"/>Mark Attendance</Button></div>
+            {/* Today's Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-testid="today-attendance-summary">
+              <div className="bg-green-50 border border-green-200 rounded-lg p-2 text-center"><p className="text-[9px] text-green-700 uppercase">Present Today</p><p className="font-heading text-lg font-bold text-green-800">{attendance.filter(a=>a.date===today&&a.status==='present').length}</p></div>
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2 text-center"><p className="text-[9px] text-yellow-700 uppercase">Half Day</p><p className="font-heading text-lg font-bold text-yellow-800">{attendance.filter(a=>a.date===today&&a.status==='half_day').length}</p></div>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-center"><p className="text-[9px] text-red-700 uppercase">Absent</p><p className="font-heading text-lg font-bold text-red-800">{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=='admin').length - attendance.filter(a=>a.date===today).length}</p></div>
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-2 text-center"><p className="text-[9px] text-blue-700 uppercase">On Leave</p><p className="font-heading text-lg font-bold text-blue-800">{attendance.filter(a=>a.date===today&&a.status==='leave').length}</p></div>
+            </div>
             {attendance.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No records</p> :
             <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Date","Login","Logout","Hours","Status"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
-            <tbody>{attendance.slice(0,50).map(a=>(<tr key={a.id} className="border-b border-[#E5E3DB]"><td className="p-2 font-medium">{a.user_name}</td><td className="p-2">{a.date}</td><td className="p-2">{a.login_time}</td><td className="p-2">{a.logout_time}</td><td className="p-2">{a.hours_worked}h</td><td className="p-2"><Badge className={`text-[8px] ${a.status==='present'?'bg-green-100 text-green-800':a.status==='half_day'?'bg-yellow-100 text-yellow-800':'bg-red-100 text-red-800'}`}>{a.status}</Badge></td></tr>))}</tbody></table></div>}
+            <tbody>{attendance.slice(0,50).map(a=>(<tr key={a.id} className="border-b border-[#E5E3DB]"><td className="p-2 font-medium">{a.user_name}</td><td className="p-2">{a.date}</td><td className="p-2">{a.login_time}</td><td className="p-2">{a.logout_time||'-'}</td><td className="p-2">{a.hours_worked||0}h</td><td className="p-2"><Badge className={`text-[8px] ${a.status==='present'?'bg-green-100 text-green-800':a.status==='half_day'?'bg-yellow-100 text-yellow-800':'bg-red-100 text-red-800'}`}>{a.status}</Badge></td></tr>))}</tbody></table></div>}
           </div></TabsContent>
 
           {/* HIRING */}
@@ -284,6 +297,18 @@ export default function HRManagerDashboard() {
                 </div>
               </div>
             ))}</div>}
+          </div></TabsContent>
+
+          {/* CALL LOGS UNIFIED */}
+          <TabsContent value="calllogs"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">All Call Logs (Telecaller + Agent + In-House)</h3>
+              <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{try{const r=await axios.get(`${API}/call-logs/all`); setCallLogs(r.data.call_logs||[]); toast.success(`Loaded ${r.data.call_logs?.length||0} logs`);}catch{toast.error("Failed");}}}>Refresh</Button>
+            </div>
+            {callLogs.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No call logs. Click Refresh to fetch all.</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Type","Caller","Contact","Phone","Status","Notes"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{callLogs.slice(0,200).map((c,i)=>(
+                  <tr key={c.id||i} className="border-b border-[#E5E3DB]"><td className="p-2">{(c.created_at||c.call_date||'').slice(0,10)}</td><td className="p-2"><Badge variant="outline" className="text-[8px]">{c.type||c.call_type||'-'}</Badge></td><td className="p-2">{c.caller_name||c.user_name||'-'}</td><td className="p-2 font-medium">{c.contact_name||c.influencer_name||'-'}</td><td className="p-2">{c.phone||'-'}</td><td className="p-2">{c.status||'-'}</td><td className="p-2 text-[10px]">{(c.details||c.notes||'').slice(0,60)}</td></tr>
+                ))}</tbody></table></div>}
           </div></TabsContent>
 
           {/* DOCUMENTS */}

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LogOut, ShoppingBag, IndianRupee, MapPin, Plus, X, Loader2, TrendingUp, User, Wallet, ClipboardList, RefreshCw, Package } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 
@@ -74,6 +75,7 @@ export default function AgentPortal() {
           <div className="flex items-center justify-between">
             <div><p className="text-[10px] sm:text-xs uppercase tracking-[0.2em] text-white/70">Field Agent</p><h2 className="font-heading text-lg sm:text-2xl font-medium">{user.name}</h2><div className="flex items-center gap-1 mt-1 text-white/80 text-xs sm:text-sm"><MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5"/>{user.area}, {user.district}</div></div>
             <div className="flex gap-1 sm:gap-2">
+              <AttendanceCheckIn />
               <Button variant="ghost" size="icon" onClick={()=>setShowProfile(true)} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="profile-btn"><User className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
               <Button variant="ghost" size="icon" onClick={logout} className="text-white hover:bg-white/20 rounded-full h-9 w-9" data-testid="logout-btn"><LogOut className="w-4 h-4 sm:w-5 sm:h-5"/></Button>
             </div>

@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, ShoppingBag, Users, MapPin, IndianRupee, Package, Check, X, Plus, Loader2, UserCheck, ClipboardList, Wallet, Sparkles, Phone } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import MonthFilter, { filterByMonth } from "../components/MonthFilter";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 
@@ -27,6 +29,10 @@ export default function ManagerDashboard() {
   const [fundRequests, setFundRequests] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [followUps, setFollowUps] = useState({repeat_due:[],repeat_upcoming:[],relationship_due:[],relationship_upcoming:[],total_repeat:0,total_relationship:0});
+  const [hiringCandidates, setHiringCandidates] = useState([]);
+  const [callLogs, setCallLogs] = useState([]);
+  const [month, setMonth] = useState((new Date().getMonth()+1).toString());
+  const [year, setYear] = useState(new Date().getFullYear().toString());
   const [loading, setLoading] = useState(true);
   const [myDistricts, setMyDistricts] = useState([]);
   const [showAddProduct, setShowAddProduct] = useState(false);
@@ -54,6 +60,8 @@ export default function ManagerDashboard() {
       setRegions(r.data.regions); setCommissions(c.data.commissions); setAgents(a.data.agents);
       setFundRequests(fr.data.fund_requests); setTasks(t.data.tasks);
       try { const dm = await axios.get(`${API}/dm/my-districts`); setMyDistricts(dm.data.districts); setRegions(dm.data.regions); } catch {}
+      try { const hc = await axios.get(`${API}/hiring/candidates`); setHiringCandidates(hc.data.entries||[]); } catch {}
+      try { const cl = await axios.get(`${API}/call-logs/all`); setCallLogs(cl.data.call_logs||[]); } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,22 +103,32 @@ export default function ManagerDashboard() {
 
   const logout = () => { localStorage.clear(); navigate("/login"); };
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F9F8F6]"><Loader2 className="w-8 h-8 animate-spin text-[#3B5249]" /></div>;
-  const pendingOrders = orders.filter(o => o.status === "pending");
-  const confirmedOrders = orders.filter(o => o.status === "confirmed");
+  const filteredOrders = filterByMonth(orders, month, year);
+  const filteredCallLogs = filterByMonth(callLogs, month, year);
+  const monthRevenue = filteredOrders.filter(o=>o.status==="delivered").reduce((s,o)=>s+(o.total_amount||0),0);
+  const agentCandidates = hiringCandidates.filter(c => c.status !== "hired" && c.status !== "rejected");
+  const pendingOrders = filteredOrders.filter(o => o.status === "pending");
+  const confirmedOrders = filteredOrders.filter(o => o.status === "confirmed");
   const pendingFunds = fundRequests.filter(f => f.status === "pending");
+  const hireCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"hire"}); toast.success("Hired!"); fetchData(); } catch(e){ toast.error(e.response?.data?.detail||"Failed"); } };
+  const rejectCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"reject"}); toast.success("Rejected"); fetchData(); } catch{ toast.error("Failed"); } };
 
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="manager-dashboard">
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">District Manager - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2" />Logout</Button>
+          <div className="flex items-center gap-2">
+            <AttendanceCheckIn />
+            <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2" />Logout</Button>
+          </div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
         <RoleGuidelines role="district_manager" />
+        <MonthFilter month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          {[{l:"Orders",v:stats.total_orders||0,i:ShoppingBag,c:"#3B5249"},{l:"Pending",v:stats.pending_orders||0,i:ClipboardList,c:"#D4A373"},{l:"Agents",v:stats.active_agents||0,i:UserCheck,c:"#6B8E6B"},{l:"Repeat",v:followUps.total_repeat||0,i:Package,c:"#A66E4E"},{l:"Revenue",v:`Rs.${stats.total_revenue||0}`,i:IndianRupee,c:"#3B5249"}].map((s,i)=>(
+          {[{l:"Orders",v:filteredOrders.length,i:ShoppingBag,c:"#3B5249"},{l:"Pending",v:pendingOrders.length,i:ClipboardList,c:"#D4A373"},{l:"Agents",v:agents.length,i:UserCheck,c:"#6B8E6B"},{l:"Hire Queue",v:agentCandidates.length,i:Users,c:"#A66E4E"},{l:"Revenue",v:`Rs.${monthRevenue}`,i:IndianRupee,c:"#3B5249"}].map((s,i)=>(
             <div key={i} className="bg-white rounded-2xl border border-[#E5E3DB] p-5 hover:shadow-md transition-all hover:-translate-y-1"><s.i className="w-5 h-5 mb-3" style={{color:s.c}}/><p className="font-heading text-2xl font-semibold">{s.v}</p><p className="text-xs text-[#59615D] uppercase tracking-wider mt-1">{s.l}</p></div>
           ))}
         </div>
@@ -122,8 +140,8 @@ export default function ManagerDashboard() {
           </TabsList>
           <TabsContent value="orders" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">Orders ({pendingOrders.length} pending, {confirmedOrders.length} to ship)</h3>
-            {orders.length===0?<div className="p-10 text-center text-[#59615D]">No orders</div>:
-            <div className="space-y-3">{orders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`order-${o.id}`}>
+            {filteredOrders.length===0?<div className="p-10 text-center text-[#59615D]">No orders</div>:
+            <div className="space-y-3">{filteredOrders.map(o=>(<div key={o.id} className="border border-[#E5E3DB] rounded-xl p-4" data-testid={`order-${o.id}`}>
               <div className="flex flex-col sm:flex-row justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap"><p className="font-mono text-xs font-medium">{o.id}</p><Badge className={`text-[9px] whitespace-nowrap ${o.status==="delivered"?"bg-green-100 text-green-800":o.status==="shipped"?"bg-blue-100 text-blue-800":o.status==="confirmed"?"bg-emerald-100 text-emerald-800":o.status==="pending"?"bg-yellow-100 text-yellow-800":"bg-red-100 text-red-800"}`}>{o.status?.toUpperCase()}</Badge></div>
@@ -175,9 +193,30 @@ export default function ManagerDashboard() {
           </div></TabsContent>
           {/* NEW HIRING */}
           <TabsContent value="hiring" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">New Hiring — Agent Candidates</h3>
-            <p className="text-xs text-[#59615D] mb-4">Candidates sent by HR/In-House telecaller for your review</p>
-            <p className="text-center py-6 text-[#59615D] text-sm">Candidates will appear here when sent by HR. Use Hire/Reject buttons to process.</p>
+            <h3 className="font-heading text-lg font-medium mb-4">New Hiring — Agent Candidates ({agentCandidates.length})</h3>
+            <p className="text-xs text-[#59615D] mb-4">Candidates from HR/In-House telecaller. Hire creates user automatically.</p>
+            {agentCandidates.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No agent candidates pending</p> :
+              <div className="space-y-2" data-testid="dm-hiring-list">{agentCandidates.map(c=>(
+                <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-3 flex flex-col sm:flex-row justify-between gap-2" data-testid={`dm-cand-${c.id}`}>
+                  <div><p className="font-medium text-sm">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></p>
+                    <p className="text-xs text-[#59615D]">{c.phone} | {c.location} {c.experience?`| Exp: ${c.experience}`:""}</p>
+                    {c.notes && <p className="text-[10px] text-[#A66E4E]">{c.notes}</p>}
+                  </div>
+                  <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='selected'||c.status==='interviewed'?'bg-blue-100 text-blue-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
+                    <Button size="sm" className="rounded-full text-[10px] bg-[#6B8E6B] text-white h-6" onClick={()=>hireCandidate(c.id)} data-testid={`dm-hire-${c.id}`}>Hire</Button>
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 text-red-500" onClick={()=>rejectCandidate(c.id)}>Reject</Button>
+                  </div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+          {/* CALL LOGS */}
+          <TabsContent value="calllogs" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Call Logs ({filteredCallLogs.length})</h3>
+            {filteredCallLogs.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No call logs for selected period</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Type","Caller","Contact","Phone","Status","Notes"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{filteredCallLogs.slice(0,200).map((c,i)=>(
+                  <tr key={c.id||i} className="border-b border-[#E5E3DB]"><td className="p-2">{(c.created_at||c.call_date||'').slice(0,10)}</td><td className="p-2"><Badge variant="outline" className="text-[8px]">{c.type}</Badge></td><td className="p-2">{c.caller_name||c.user_name||'-'}</td><td className="p-2 font-medium">{c.contact_name||c.influencer_name||'-'}</td><td className="p-2">{c.phone||'-'}</td><td className="p-2">{c.status||'-'}</td><td className="p-2 text-[10px]">{(c.details||c.notes||'').slice(0,60)}</td></tr>
+                ))}</tbody></table></div>}
           </div></TabsContent>
           <TabsContent value="regions" className="animate-fade-in"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">My Districts & Localities</h3>

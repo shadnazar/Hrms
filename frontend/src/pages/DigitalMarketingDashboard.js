@@ -11,6 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, Loader2, Megaphone, Users, TrendingUp, Target, Plus } from "lucide-react";
+import RoleGuidelines from "../components/RoleGuidelines";
+import MonthFilter, { filterByMonth } from "../components/MonthFilter";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 
 const API = "/api";
 const MONTHS = [{v:"1",l:"Jan"},{v:"2",l:"Feb"},{v:"3",l:"Mar"},{v:"4",l:"Apr"},{v:"5",l:"May"},{v:"6",l:"Jun"},{v:"7",l:"Jul"},{v:"8",l:"Aug"},{v:"9",l:"Sep"},{v:"10",l:"Oct"},{v:"11",l:"Nov"},{v:"12",l:"Dec"}];
@@ -25,6 +28,12 @@ export default function DigitalMarketingDashboard() {
   const [showLead, setShowLead] = useState(false);
   const [campForm, setCampForm] = useState({name:"",manager:"",objective:"",budget:0,status:"running"});
   const [leadForm, setLeadForm] = useState({campaign_id:"",name:"",phone:"",email:"",type:"customer",department:"sales_manager",notes:""});
+  const [month, setMonth] = useState((new Date().getMonth()+1).toString());
+  const [year, setYear] = useState(new Date().getFullYear().toString());
+
+  const updateLeadStatus = async (lid, status) => { try { await axios.put(`${API}/campaign-leads/${lid}`,{status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
+  const updateCampaignStatus = async (cid, status) => { try { await axios.put(`${API}/campaigns/${cid}`,{status}); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
+  const deleteCampaign = async (cid) => { if(!window.confirm("Delete?"))return; try { await axios.delete(`${API}/campaigns/${cid}`); toast.success("Deleted"); fetchData(); } catch { toast.error("Failed"); } };
 
   const fetchData = useCallback(async () => {
     try {
@@ -60,10 +69,12 @@ export default function DigitalMarketingDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Digital Marketing - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button>
+          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB] text-sm"><LogOut className="w-4 h-4 mr-1"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <RoleGuidelines role="digital_marketing_manager" />
+        <MonthFilter month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Megaphone className="w-4 h-4 text-[#3B5249] mb-1"/><p className="font-heading text-xl font-bold">{campaigns.length}</p><p className="text-[10px] text-[#59615D] uppercase">Campaigns</p></div>
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4"><Users className="w-4 h-4 text-[#D4A373] mb-1"/><p className="font-heading text-xl font-bold">{totalLeads}</p><p className="text-[10px] text-[#59615D] uppercase">Total Leads</p></div>
@@ -85,7 +96,12 @@ export default function DigitalMarketingDashboard() {
             {campaigns.length===0?<p className="text-center py-8 text-[#59615D] text-sm">No campaigns yet</p>:
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{campaigns.map(c=>(
               <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-4">
-                <div className="flex justify-between items-start mb-2"><p className="font-heading font-medium">{c.name}</p><Badge className={`text-[8px] ${c.status==='running'?'bg-green-100 text-green-800':c.status==='paused'?'bg-yellow-100 text-yellow-800':'bg-gray-100 text-gray-800'}`}>{c.status}</Badge></div>
+                <div className="flex justify-between items-start mb-2"><p className="font-heading font-medium">{c.name}</p>
+                  <div className="flex gap-1 items-center">
+                    <Select value={c.status} onValueChange={v=>updateCampaignStatus(c.id,v)}><SelectTrigger className="h-6 w-20 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="running">Running</SelectItem><SelectItem value="paused">Paused</SelectItem><SelectItem value="completed">Completed</SelectItem></SelectContent></Select>
+                    <Button size="sm" variant="ghost" className="h-5 w-5 p-0 text-red-400" onClick={()=>deleteCampaign(c.id)}><span className="text-xs">×</span></Button>
+                  </div>
+                </div>
                 <p className="text-xs text-[#59615D] mb-2">{c.objective}</p>
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Budget</p><p className="font-semibold text-xs">Rs.{c.budget}</p></div>
@@ -108,7 +124,7 @@ export default function DigitalMarketingDashboard() {
             <div className="space-y-2">{leads.map(l=>(
               <div key={l.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
                 <div><p className="font-medium text-xs">{l.name} <Badge variant="outline" className="text-[8px] capitalize">{l.type}</Badge></p><p className="text-[10px] text-[#59615D]">{l.phone} | Dept: {l.department?.replace(/_/g," ")}</p></div>
-                <Badge className={`text-[8px] ${l.status==='converted'?'bg-green-100 text-green-800':l.status==='new'?'bg-blue-100 text-blue-800':'bg-yellow-100 text-yellow-800'}`}>{l.status}</Badge>
+                <Select value={l.status||'new'} onValueChange={v=>updateLeadStatus(l.id,v)}><SelectTrigger className="h-7 w-24 text-[9px] rounded-full"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="new">New</SelectItem><SelectItem value="contacted">Contacted</SelectItem><SelectItem value="converted">Converted</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
               </div>
             ))}</div>}
           </div></TabsContent>

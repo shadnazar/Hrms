@@ -169,6 +169,10 @@ async def seed_database():
     for r in SEED_REGIONS:
         if not await db.regions.find_one({"id": r["id"]}):
             await db.regions.insert_one({**r, "created_at": datetime.now(timezone.utc).isoformat()})
+    # Clean up legacy collections that are no longer used
+    for legacy_coll in ["videographers", "editors", "graphic_designers"]:
+        try: await db[legacy_coll].drop()
+        except Exception: pass
     for coll_name, users in SEED_USERS.items():
         for ud in users:
             u = {**ud}
@@ -677,6 +681,56 @@ async def log_agent_call(aid: str, data: dict, current_user: dict = Depends(get_
 @api_router.get("/agents/{aid}/call-logs")
 async def get_agent_call_logs(aid: str, current_user: dict = Depends(get_current_user)):
     return {"call_logs": await db.agent_call_logs.find({"agent_id": aid}, {"_id": 0}).sort("created_at", -1).to_list(50)}
+
+# ==================== UNIFIED CALL LOG SHEET (HR/SM/DM/Admin) ====================
+@api_router.get("/call-logs/all")
+async def get_all_call_logs(month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    role = current_user['role']
+    if role not in ['admin','hr_manager','sales_manager','district_manager']:
+        raise HTTPException(status_code=403)
+    date_filter = {}
+    if month and year:
+        date_filter = {"$regex": f"^{year}-{month.zfill(2)}"}
+    logs = []
+    # Agent call logs (DM/SM/Admin)
+    if role in ['admin','district_manager','hr_manager','sales_manager']:
+        q = {"call_date": date_filter} if date_filter else {}
+        ag_logs = await db.agent_call_logs.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+        for l in ag_logs:
+            l['source'] = 'agent_call'
+            l['type'] = 'Agent Call'
+        logs.extend(ag_logs)
+    # In-house telecaller call logs (HR/Admin/SM)
+    if role in ['admin','hr_manager','sales_manager']:
+        q2 = {}
+        if date_filter: q2 = {"created_at": date_filter}
+        ih_logs = await db.inhouse_call_logs.find(q2, {"_id": 0}).sort("created_at", -1).to_list(500)
+        for l in ih_logs:
+            l['source'] = 'inhouse_call'
+            l['type'] = 'In-House Call'
+        logs.extend(ih_logs)
+    # Telecaller call logs from leads (any role above)
+    leads_q = {}
+    leads = await db.leads.find({"call_logs": {"$exists": True, "$ne": []}}, {"_id": 0, "id": 1, "name": 1, "phone_number": 1, "assigned_to": 1, "assigned_to_name": 1, "call_logs": 1}).to_list(500)
+    for ld in leads:
+        for cl in (ld.get('call_logs') or []):
+            cd = cl.get('created_at','') or cl.get('date','')
+            if date_filter and not (cd[:7] == f"{year}-{month.zfill(2)}"): continue
+            logs.append({
+                "id": f"tcl-{ld['id']}-{cd[:19]}",
+                "source": "telecaller_call",
+                "type": "Telecaller Call",
+                "contact_name": ld.get('name',''),
+                "phone": ld.get('phone_number',''),
+                "caller_name": ld.get('assigned_to_name',''),
+                "details": cl.get('remarks','') or cl.get('notes',''),
+                "status": cl.get('status',''),
+                "created_at": cd,
+                "call_date": cd[:10] if cd else ''
+            })
+    # Sort by created_at desc
+    logs.sort(key=lambda x: x.get('created_at',''), reverse=True)
+    return {"call_logs": logs[:1000]}
 
 # ==================== CUSTOMER HISTORY (Lead Detail) ====================
 @api_router.get("/leads/{lead_id}/history")
@@ -2416,15 +2470,25 @@ async def log_hiring_candidate(data: dict, current_user: dict = Depends(get_curr
 
 @api_router.get("/hiring/candidates")
 async def get_hiring_candidates(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['inhouse_telecaller', 'admin', 'hr_manager']:
+    role = current_user['role']
+    if role not in ['inhouse_telecaller', 'admin', 'hr_manager', 'sales_manager', 'district_manager', 'social_media_manager']:
         raise HTTPException(status_code=403)
     query = {}
-    if current_user['role'] == 'inhouse_telecaller':
+    if role == 'inhouse_telecaller':
         query["created_by"] = current_user['id']
+    elif role == 'sales_manager':
+        # SM only sees telecaller candidates that are selected/interviewed (ready to hire)
+        query["position"] = {"$in": ["telecaller", "telesales"]}
+        query["status"] = {"$in": ["interviewed", "selected", "interested", "contacted"]}
+    elif role == 'district_manager':
+        # DM only sees agent candidates
+        query["position"] = "agent"
+        query["status"] = {"$in": ["interviewed", "selected", "interested", "contacted"]}
     entries = await db.hiring_candidates.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
     stats = {"total": len(entries), "contacted": len([e for e in entries if e['status'] == 'contacted']),
              "interested": len([e for e in entries if e['status'] == 'interested']),
              "interviewed": len([e for e in entries if e['status'] == 'interviewed']),
+             "selected": len([e for e in entries if e['status'] == 'selected']),
              "hired": len([e for e in entries if e['status'] == 'hired'])}
     return {"entries": entries, "stats": stats}
 
@@ -2568,6 +2632,47 @@ async def get_attendance(month: str = "", year: str = "", user_id: str = "", cur
     records = await db.attendance.find(query, {"_id": 0}).sort("date", -1).to_list(1000)
     return {"records": records}
 
+# Self check-in/check-out for employees
+@api_router.post("/attendance/check-in")
+async def attendance_check_in(current_user: dict = Depends(get_current_user)):
+    today = date.today().isoformat()
+    now_t = datetime.now(timezone.utc).strftime("%H:%M")
+    existing = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
+    if existing:
+        return {"attendance": existing, "message": "Already checked in"}
+    att = {"id": f"att-{uuid.uuid4().hex[:8]}", "user_id": current_user['id'],
+           "user_name": current_user.get('name',''), "user_role": current_user.get('role',''),
+           "date": today, "login_time": now_t, "logout_time": "",
+           "status": "present", "hours_worked": 0, "marked_by": current_user['id'],
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.attendance.insert_one(att); att.pop("_id", None)
+    return {"attendance": att, "message": "Checked in"}
+
+@api_router.post("/attendance/check-out")
+async def attendance_check_out(current_user: dict = Depends(get_current_user)):
+    today = date.today().isoformat()
+    now_t = datetime.now(timezone.utc).strftime("%H:%M")
+    existing = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=400, detail="Check-in required first")
+    hours = 8
+    try:
+        from datetime import datetime as dt2
+        login = dt2.strptime(existing.get('login_time','09:30'), "%H:%M")
+        logout = dt2.strptime(now_t, "%H:%M")
+        hours = round((logout - login).seconds / 3600, 2)
+    except Exception: pass
+    await db.attendance.update_one({"id": existing['id']},
+                                   {"$set": {"logout_time": now_t, "hours_worked": hours}})
+    existing['logout_time'] = now_t; existing['hours_worked'] = hours
+    return {"attendance": existing, "message": "Checked out"}
+
+@api_router.get("/attendance/today")
+async def attendance_today(current_user: dict = Depends(get_current_user)):
+    today = date.today().isoformat()
+    rec = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
+    return {"attendance": rec or None, "date": today}
+
 # ==================== EMPLOYEE TASK SHEETS ====================
 @api_router.post("/employee-tasks")
 async def create_employee_task(data: dict, current_user: dict = Depends(get_current_user)):
@@ -2624,6 +2729,28 @@ async def update_campaign(cid: str, data: dict, current_user: dict = Depends(get
     update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
     await db.campaigns.update_one({"id": cid}, {"$set": update})
     return {"message": "Campaign updated"}
+
+@api_router.delete("/campaigns/{cid}")
+async def delete_campaign(cid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']:
+        raise HTTPException(status_code=403)
+    await db.campaigns.delete_one({"id": cid})
+    await db.campaign_leads.delete_many({"campaign_id": cid})
+    return {"message": "Campaign deleted"}
+
+@api_router.put("/campaign-leads/{lid}")
+async def update_campaign_lead(lid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager', 'sales_manager', 'district_manager', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    update['updated_at'] = datetime.now(timezone.utc).isoformat()
+    await db.campaign_leads.update_one({"id": lid}, {"$set": update})
+    # Increment campaign conversions when converted
+    if data.get("status") == "converted":
+        lead = await db.campaign_leads.find_one({"id": lid}, {"_id": 0})
+        if lead and lead.get("campaign_id"):
+            await db.campaigns.update_one({"id": lead["campaign_id"]}, {"$inc": {"conversions": 1}})
+    return {"message": "Lead updated"}
 
 @api_router.post("/campaign-leads")
 async def create_campaign_lead(data: dict, current_user: dict = Depends(get_current_user)):

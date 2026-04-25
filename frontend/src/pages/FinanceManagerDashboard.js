@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, IndianRupee, ClipboardList, Check, X, Loader2, Wallet, TrendingUp, CreditCard, BarChart3, Image, ExternalLink, Plus } from "lucide-react";
 import RoleGuidelines from "../components/RoleGuidelines";
+import MonthFilter, { filterByMonth } from "../components/MonthFilter";
+import AttendanceCheckIn from "../components/AttendanceCheckIn";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 const API = "/api";
@@ -44,6 +46,8 @@ export default function FinanceManagerDashboard() {
   const [revEntries, setRevEntries] = useState([]);
   const [showRevEntry, setShowRevEntry] = useState(false);
   const [revForm, setRevForm] = useState({platform:"amazon",sale_amount:0,platform_fee:0,shipping_cost:0,settlement_charge:0,order_ref:"",notes:"",date:""});
+  const [month, setMonth] = useState((new Date().getMonth()+1).toString());
+  const [year, setYear] = useState(new Date().getFullYear().toString());
 
   const fetchData = useCallback(async () => {
     try {
@@ -80,11 +84,12 @@ export default function FinanceManagerDashboard() {
       <div className="sticky top-0 z-40 backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E5E3DB]">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div><h1 className="font-heading text-2xl font-medium text-[#2C3531]">Celesta <span className="text-[#3B5249] font-semibold">Glow</span></h1><p className="text-xs text-[#59615D] uppercase tracking-[0.15em]">Finance Manager - {user.name}</p></div>
-          <Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button>
+          <div className="flex items-center gap-2"><AttendanceCheckIn /><Button variant="outline" onClick={logout} className="rounded-full border-[#E5E3DB]" data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2"/>Logout</Button></div>
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-6">
         <RoleGuidelines role="finance_manager" />
+        <MonthFilter month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
         {/* Balance Cards */}
         <div className="grid grid-cols-3 gap-4 mb-6">
           <div className="bg-white rounded-xl border border-[#E5E3DB] p-4 text-center"><p className="text-xs text-[#59615D] uppercase">Cash in Hand</p><p className="font-heading text-2xl font-bold text-[#A66E4E]" data-testid="fin-cash">Rs.{finBalance.cash}</p></div>
