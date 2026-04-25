@@ -59,7 +59,7 @@ export default function AdminCRMPanel() {
   const [commExpanded, setCommExpanded] = useState(null);
   const [settlementCfg, setSettlementCfg] = useState({type:"percentage",value:0});
   const [showRateEditor, setShowRateEditor] = useState(false);
-  const [rateForm, setRateForm] = useState({telecaller:8,agent:10,district_manager:5,sales_manager:5});
+  const [rateForm, setRateForm] = useState({telecaller:8,agent:10,district_manager:5,sales_manager:5,assistant_district_manager:3,assistant_sales_manager:3,inhouse_telecaller:10,dm_from_adm:1,sm_from_asm:1});
   const [monthlyStats, setMonthlyStats] = useState([]);
   const [pnl, setPnl] = useState(null);
   const [pnlMonth, setPnlMonth] = useState((new Date().getMonth()+1).toString());
@@ -408,6 +408,7 @@ export default function AdminCRMPanel() {
                     {o.status==="pending"&&<><Button size="sm" className="rounded-full text-xs bg-[#6B8E6B] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/approve`);toast.success("Approved!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`approve-order-${o.id}`}><Check className="w-3 h-3 mr-1"/>Approve</Button><Button size="sm" variant="outline" className="rounded-full text-xs h-7 text-red-500" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/reject`,{reason:"Rejected"});toast.success("Rejected");fetchData();}catch{toast.error("Failed");}}}><X className="w-3 h-3"/></Button></>}
                     {o.status==="confirmed"&&<Button size="sm" className="rounded-full text-xs bg-[#3B5249] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/ship-and-deliver`);toast.success("Delivered! Commission credited");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`deliver-${o.id}`}><Check className="w-3 h-3 mr-1"/>Delivered</Button>}
                     {o.status==="shipped"&&<Button size="sm" className="rounded-full text-xs bg-[#3B5249] text-white h-7" onClick={async()=>{try{await axios.put(`${API}/orders/${o.id}/deliver`);toast.success("Delivered! Commission credited");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`deliver-order-${o.id}`}><Check className="w-3 h-3 mr-1"/>Delivered</Button>}
+                    <Button size="sm" variant="ghost" className="rounded-full text-[10px] text-red-400 h-7" onClick={async()=>{const pw=prompt("Enter master password to delete order:");if(!pw)return;try{await axios.delete(`${API}/orders/${o.id}`,{data:{password:pw}});toast.success("Order deleted");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`delete-order-${o.id}`}><X className="w-3 h-3"/></Button>
                   </div>
                 </div>
               </div>
@@ -735,7 +736,12 @@ export default function AdminCRMPanel() {
           <div><Label className="text-xs font-medium">Agent Commission (%)</Label><Input type="number" value={rateForm.agent} onChange={e=>setRateForm(f=>({...f,agent:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-agent"/></div>
           <div><Label className="text-xs font-medium">District Manager Commission (%)</Label><Input type="number" value={rateForm.district_manager} onChange={e=>setRateForm(f=>({...f,district_manager:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-manager"/></div>
           <div><Label className="text-xs font-medium">Sales Manager Commission (%)</Label><Input type="number" value={rateForm.sales_manager} onChange={e=>setRateForm(f=>({...f,sales_manager:Number(e.target.value)}))} className="rounded-xl" data-testid="rate-sales-manager"/></div>
-          <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs"><p>Current: TC {rateForm.telecaller}% | Agent {rateForm.agent}% | Mgr {rateForm.district_manager}% | SM {rateForm.sales_manager}%</p></div>
+          <div><Label className="text-xs font-medium">Asst District Manager (%)</Label><Input type="number" value={rateForm.assistant_district_manager} onChange={e=>setRateForm(f=>({...f,assistant_district_manager:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">Asst Sales Manager (%)</Label><Input type="number" value={rateForm.assistant_sales_manager} onChange={e=>setRateForm(f=>({...f,assistant_sales_manager:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">In-House Telecaller (%)</Label><Input type="number" value={rateForm.inhouse_telecaller} onChange={e=>setRateForm(f=>({...f,inhouse_telecaller:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">DM gets from Asst DM (%)</Label><Input type="number" value={rateForm.dm_from_adm} onChange={e=>setRateForm(f=>({...f,dm_from_adm:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div><Label className="text-xs font-medium">SM gets from Asst SM (%)</Label><Input type="number" value={rateForm.sm_from_asm} onChange={e=>setRateForm(f=>({...f,sm_from_asm:Number(e.target.value)}))} className="rounded-xl"/></div>
+          <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs"><p>TC {rateForm.telecaller}% | Agent {rateForm.agent}% | DM {rateForm.district_manager}%+{rateForm.dm_from_adm}% | SM {rateForm.sales_manager}%+{rateForm.sm_from_asm}% | Asst DM {rateForm.assistant_district_manager}% | Asst SM {rateForm.assistant_sales_manager}%</p></div>
           <Button onClick={async()=>{try{await axios.put(`${API}/config/commission-rates`,{rates:rateForm});toast.success("Commission rates updated!");setShowRateEditor(false);fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="save-rates-btn">Save Rates</Button>
         </div>
       </DialogContent></Dialog>

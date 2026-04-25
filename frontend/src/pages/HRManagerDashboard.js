@@ -290,18 +290,18 @@ export default function HRManagerDashboard() {
           <TabsContent value="documents"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">HR Document Templates</h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-              {[{t:"welcome",l:"Welcome Letter"},{t:"offer",l:"Offer Letter"},{t:"employment",l:"Employment Letter"},{t:"agreement",l:"Agreement"},{t:"termination",l:"Termination"},{t:"warning",l:"Warning"},{t:"relieving",l:"Relieving Letter"},{t:"experience",l:"Experience Certificate"}].map(d=>(
-                <button key={d.t} onClick={()=>{setDocTemplate(d.t);setEmailForm(f=>({...f,template:d.t}));setShowEmail(true);}} className="bg-[#F9F8F6] rounded-xl p-4 text-center hover:shadow-md transition-all border border-transparent hover:border-[#E5E3DB]">
-                  <FileText className="w-5 h-5 mx-auto mb-1 text-[#3B5249]"/><p className="text-[10px] font-medium">{d.l}</p>
+              {[{t:"welcome",l:"Welcome Letter",desc:"New employee welcome with company introduction, salary, joining date"},{t:"offer",l:"Offer Letter",desc:"Formal job offer with position, salary, benefits, terms"},{t:"employment",l:"Employment Letter",desc:"Official employment confirmation with terms and conditions"},{t:"agreement",l:"Agreement Letter",desc:"Work agreement with confidentiality, IP, non-compete clauses"},{t:"termination",l:"Termination Letter",desc:"Notice of termination with reason, effective date, settlement"},{t:"warning",l:"Warning Letter",desc:"Official warning with incident details, improvement required"},{t:"relieving",l:"Relieving Letter",desc:"Confirmation of relieving from duties, last working day"},{t:"experience",l:"Experience Certificate",desc:"Work experience certification with role, duration, performance"}].map(d=>(
+                <button key={d.t} onClick={()=>{setEmailForm(f=>({...f,template:d.t,to_email:"",emp_name:""}));setShowEmail(true);}} className="bg-[#F9F8F6] rounded-xl p-3 text-left hover:shadow-md transition-all border border-transparent hover:border-[#E5E3DB]" data-testid={`doc-${d.t}`}>
+                  <FileText className="w-4 h-4 text-[#3B5249] mb-1"/><p className="text-[10px] font-medium">{d.l}</p><p className="text-[8px] text-[#59615D] mt-0.5">{d.desc}</p>
                 </button>
               ))}
             </div>
-            <p className="text-xs text-[#59615D]">Click a template to generate and send via email. Auto-fills with employee details.</p>
-            <div className="mt-3 bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">
-              <p className="font-medium mb-1">Employment Terms (Auto-included):</p>
-              <p>Work Hours: 9:30 AM - 6:00 PM (30-min lunch)</p>
-              <p>Notice Period: 30 days</p>
-              <p>Company policies as per employee handbook</p>
+            <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">
+              <p className="font-medium mb-1">Indian Standard Employment Terms (Auto-included):</p>
+              <p>Work Hours: 9:30 AM - 6:00 PM (30-min lunch break)</p>
+              <p>Notice Period: 30 days as per Indian labour law</p>
+              <p>Company: Celesta Glow Private Limited</p>
+              <p>PAN, GST, and company registration details on letterhead</p>
             </div>
           </div></TabsContent>
 

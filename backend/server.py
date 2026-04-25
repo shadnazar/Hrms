@@ -2173,6 +2173,70 @@ async def hr_send_email(data: dict, current_user: dict = Depends(get_current_use
 <p>{data.get('details','')}</p>
 <p>Please ensure this does not repeat.</p>
 <p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+    elif template == "offer":
+        subject = "Job Offer - Celesta Glow Private Limited"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
+<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2><p style='font-size:11px;color:#666'>Kochi, Kerala, India | CIN: XXXXXXX | PAN: XXXXXXX</p></div>
+<h3 style='color:#3B5249;text-align:center'>OFFER LETTER</h3>
+<p>Date: {data.get('effective_date','')}</p>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>We are pleased to offer you the position of <b>{data.get('position','')}</b> at Celesta Glow Private Limited.</p>
+<table style='width:100%;border-collapse:collapse;margin:15px 0'>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Designation</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('position','')}</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Monthly CTC</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('salary',0)}</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Joining Date</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('joining_date','')}</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Work Hours</b></td><td style='padding:8px;border:1px solid #ddd'>9:30 AM - 6:00 PM (Mon-Sat)</td></tr>
+<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Notice Period</b></td><td style='padding:8px;border:1px solid #ddd'>30 days</td></tr>
+</table>
+<p>This offer is valid for 7 days from the date of issue.</p>
+<p style='margin-top:30px'>Authorized Signatory<br><b>Celesta Glow Private Limited</b></p></div>"""
+    elif template == "employment":
+        subject = "Employment Confirmation - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
+<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
+<h3 style='color:#3B5249;text-align:center'>EMPLOYMENT CONFIRMATION LETTER</h3>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>This is to confirm that you have been employed as <b>{data.get('position','')}</b> effective from <b>{data.get('joining_date','')}</b>.</p>
+<p>Your monthly salary is <b>Rs.{data.get('salary',0)}</b>. You are required to maintain standard work hours (9:30 AM - 6:00 PM) and adhere to company policies.</p>
+<p>Welcome to the team!</p>
+<p style='margin-top:30px'>HR Department<br><b>Celesta Glow Private Limited</b></p></div>"""
+    elif template == "agreement":
+        subject = "Employment Agreement - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
+<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
+<h3 style='color:#3B5249;text-align:center'>EMPLOYMENT AGREEMENT</h3>
+<p>This agreement is between Celesta Glow Private Limited ("Company") and <b>{emp_name}</b> ("Employee").</p>
+<p><b>1. POSITION:</b> {data.get('position','')}</p>
+<p><b>2. COMPENSATION:</b> Rs.{data.get('salary',0)} per month</p>
+<p><b>3. CONFIDENTIALITY:</b> Employee shall not disclose any proprietary information.</p>
+<p><b>4. NON-COMPETE:</b> During employment and 6 months after, employee shall not work with direct competitors.</p>
+<p><b>5. INTELLECTUAL PROPERTY:</b> All work created during employment belongs to the Company.</p>
+<p><b>6. NOTICE PERIOD:</b> 30 days from either party.</p>
+<p><b>7. WORK HOURS:</b> 9:30 AM - 6:00 PM, Monday to Saturday, with 30-minute lunch break.</p>
+<p style='margin-top:20px'>Employee Signature: _____________ &nbsp;&nbsp; Date: _____________</p>
+<p>Company Signature: _____________ &nbsp;&nbsp; Date: _____________</p>
+<p><b>Celesta Glow Private Limited</b></p></div>"""
+    elif template == "relieving":
+        subject = "Relieving Letter - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
+<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
+<h3 style='color:#3B5249;text-align:center'>RELIEVING LETTER</h3>
+<p>Date: {data.get('effective_date','')}</p>
+<p>Dear <b>{emp_name}</b>,</p>
+<p>This is to certify that you have been relieved from your duties as <b>{data.get('position','')}</b> at Celesta Glow Private Limited effective <b>{data.get('effective_date','')}</b>.</p>
+<p>All company assets have been returned and your full and final settlement has been processed.</p>
+<p>We wish you all the best in your future endeavors.</p>
+<p style='margin-top:30px'>HR Department<br><b>Celesta Glow Private Limited</b></p></div>"""
+    elif template == "experience":
+        subject = "Experience Certificate - Celesta Glow"
+        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
+<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2><p style='font-size:11px;color:#666'>Kochi, Kerala, India</p></div>
+<h3 style='color:#3B5249;text-align:center'>EXPERIENCE CERTIFICATE</h3>
+<p>To Whom It May Concern,</p>
+<p>This is to certify that <b>{emp_name}</b> was employed with Celesta Glow Private Limited as <b>{data.get('position','')}</b> from <b>{data.get('joining_date','')}</b> to <b>{data.get('effective_date','')}</b>.</p>
+<p>During their tenure, {emp_name} demonstrated excellent professional skills, dedication, and integrity. Their contributions were valuable to the organization.</p>
+<p>We wish them continued success in their career.</p>
+<p style='margin-top:30px'>Authorized Signatory<br><b>Celesta Glow Private Limited</b><br>Date: {date.today().isoformat()}</p></div>"""
     else:
         subject = data.get("subject", "Message from Celesta Glow HR")
         body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
@@ -2684,6 +2748,85 @@ async def get_team_members(current_user: dict = Depends(get_current_user)):
         for a in asms: a['role'] = 'assistant_sales_manager'
         members = tcs + asms
     return {"members": members}
+
+
+# ==================== DELETE ORDER WITH PASSWORD ====================
+@api_router.delete("/orders/{oid}")
+async def delete_order(oid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin']:
+        raise HTTPException(status_code=403)
+    await check_delete_password(data.get("password", ""), current_user)
+    await db.orders.delete_one({"id": oid})
+    await db.commissions.delete_many({"order_id": oid})
+    return {"message": f"Order {oid} deleted"}
+
+# ==================== HR CALL LOG ====================
+@api_router.post("/hr/call-log")
+async def hr_log_call(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    log = {"id": f"hrcall-{uuid.uuid4().hex[:8]}", "candidate_name": data.get("candidate_name",""),
+           "phone": data.get("phone",""), "role_applied": data.get("role_applied",""),
+           "source": data.get("source",""), "status": data.get("status","contacted"),
+           "interview_status": data.get("interview_status","pending"),
+           "remarks": data.get("remarks",""), "forward_to": data.get("forward_to",""),
+           "next_follow_up": data.get("next_follow_up",""),
+           "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.hr_call_logs.insert_one(log); log.pop("_id", None)
+    return {"call_log": log}
+
+@api_router.get("/hr/call-logs")
+async def get_hr_call_logs(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    return {"call_logs": await db.hr_call_logs.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+@api_router.put("/hr/call-log/{lid}")
+async def update_hr_call_log(lid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.hr_call_logs.update_one({"id": lid}, {"$set": update})
+    return {"message": "Updated"}
+
+# ==================== DEFAULT TASK SHEETS PER ROLE ====================
+DEFAULT_ROLE_TASKS = {
+    "telecaller": ["Make 30+ calls daily", "Log every call with status and remarks", "Follow up on interested leads within 24h", "Update lead status after each call", "Create orders for interested customers", "Track repeat orders (30-day cycle)", "Maintain relationship calls (15-day cycle)"],
+    "agent": ["Visit assigned localities daily", "Create orders during home visits", "Collect payments and upload proofs", "Follow up repeat orders every 30 days", "Build customer relationships (15-day visits)", "Report daily to District Manager", "Maintain product knowledge"],
+    "district_manager": ["Monitor agent performance daily", "Review pending orders", "Track repeat orders across team", "Call agents to discuss targets", "Approve/reject orders", "Review agent rankings weekly", "Submit fund requests as needed"],
+    "assistant_district_manager": ["Monitor assigned agents", "Create orders like an agent", "Track agent repeat orders", "Report to District Manager", "Review team commissions"],
+    "sales_manager": ["Monitor telecaller performance", "Review call stats and conversions", "Track repeat order targets", "Create instruction sheets", "Assign tasks to telecallers", "Review monthly projections"],
+    "assistant_sales_manager": ["Monitor assigned telecallers", "Track call conversions", "Report to Sales Manager", "Review telecaller commissions"],
+    "hr_manager": ["Process monthly payroll", "Mark daily attendance", "Handle leave requests", "Track hiring pipeline", "Send official communications", "Monitor employee task completion", "Review department productivity"],
+    "finance_manager": ["Approve/reject expenses", "Process fund requests", "Manage cash vs bank balance", "Record external revenue", "Review P&L monthly", "Process payroll payments"],
+    "social_media_manager": ["Create content pillars", "Write scripts for content team", "Assign tasks to content developer", "Monitor influencer outreach", "Track content production pipeline", "Review and approve final content"],
+    "content_developer": ["Review assigned scripts/briefs", "Shoot video content", "Edit raw footage", "Create graphic designs", "Upload links to Google Drive", "Mark content as posted with link"],
+    "inhouse_telecaller": ["Find and contact influencers", "Track influencer responses", "Log hiring candidates", "Set daily call goals", "Follow up on interested influencers/candidates"],
+    "inventory_manager": ["Process new orders daily", "Mark orders as shipped", "Mark orders as delivered", "Track not-shipped orders", "Coordinate deliveries"],
+    "digital_marketing_manager": ["Create and manage campaigns", "Distribute leads to departments", "Track campaign performance", "Generate daily/monthly reports"]
+}
+
+@api_router.get("/employee-tasks/defaults/{role}")
+async def get_default_tasks(role: str, current_user: dict = Depends(get_current_user)):
+    return {"tasks": DEFAULT_ROLE_TASKS.get(role, [])}
+
+@api_router.post("/employee-tasks/seed/{user_id}")
+async def seed_employee_tasks(user_id: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    role = data.get("role", "")
+    user_name = data.get("user_name", "")
+    tasks_list = DEFAULT_ROLE_TASKS.get(role, [])
+    today = date.today().isoformat()
+    for t in tasks_list:
+        task = {"id": f"etask-{uuid.uuid4().hex[:8]}", "user_id": user_id, "user_name": user_name,
+                "title": t, "description": "", "status": "pending", "date": today,
+                "completed_at": "", "created_by": current_user['id'],
+                "created_at": datetime.now(timezone.utc).isoformat()}
+        await db.employee_tasks.insert_one(task)
+    return {"message": f"Seeded {len(tasks_list)} tasks for {user_name}"}
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])
