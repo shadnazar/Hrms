@@ -104,7 +104,46 @@ React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI + SMTP
 - Hard Reset: AMVPA2478F@123 (48hr delay)
 
 
-## What's Been Implemented (Iteration 9 — Apr 2026)
+## What's Been Implemented (Iteration 10 — Apr 2026 — Batches 2-6 COMPLETE)
+
+### Batch 2 (HR + Finance):
+- HR new tabs: **Birthdays/Anniversaries** (auto-detected by DOB/joining_date), **Resignations** (pending/accepted/rejected)
+- Finance new tabs: **GST/Tax** tracker (output/input/net payable), **Vendor Ledger** (with transactions + balance), **Recurring Expenses** (monthly/yearly), **CLV** top 50 customers
+- Backend: `/leaves/balance`, `/employees/birthdays`, `/resignations`, `/finance/gst`, `/vendors`, `/finance/recurring`, `/analytics/clv`
+
+### Batch 3 (Inventory + Digital Marketing):
+- Inventory new tabs: **Stock Management** (with low-stock alerts), **Purchase Orders** (vendor-linked), **Returns/RTO**
+- Digital Marketing: **Analytics tab** (platform breakdown, CPL, conversion rate, total spend), platform field on campaign creation
+- Backend: `/products/{id}/stock`, `/products/low-stock`, `/purchase-orders`, `/returns`, `/campaigns/analytics`
+
+### Batch 4 (Social Media + Content Developer + Content Strategist):
+- Social Media new tabs: **Calendar** (post scheduling), **Add/Edit/Delete Influencer** (no longer read-only), Status select on every entry
+- Content Developer: **Shoot Plans** tab with deadline tracker
+- Backend: `/content-calendar`, `/influencers/{id}` PUT/DELETE, `/posts/{id}/metrics`, `/shoot-plans`
+
+### Batch 5 (Telecaller + Agent):
+- Telecaller: **🏆 Leaderboard tab** (live by revenue rankings)
+- Agent: **🏆 Leaderboard section** on dashboard
+- Backend: `/leaderboard/{role}`, `/targets`, `/customers/search`
+
+### Batch 6 (Global Tracking & Notifications):
+- **NotificationBell** component on all 15 dashboards (live unread count + popover)
+- **GlobalSearch** on Admin/SM/DM/HR/Finance/Telecaller (search leads + orders)
+- **Auto check-in attendance on login** (no manual click needed)
+- **Hire approval auto-notifies** HR + new employee
+- **Sales Funnel** + **CLV Top 50** analytics
+- Backend: `/notifications/*`, `/analytics/funnel`, `/activity-feed`
+
+### Test Results (iteration 10)
+- Backend: 25/25 pytest passed (100%)
+- Frontend: 8/8 dashboards verified after compile fix in SocialMediaDashboard.js by testing agent
+- 30+ new endpoints, 4 new reusable components
+
+### Skipped (per user instruction)
+- ~~server.py refactor~~ (now 3438 lines — recommended for future)
+- ~~WhatsApp OpenClaw integration~~
+
+
 
 ### Batch 1 Complete: P0 fixes & broken connections
 - Content Developer login fixed (seed drops legacy collections; force-creates contentdev@celestaglow.com)
