@@ -30,17 +30,22 @@ export default function ContentDeveloperDashboard() {
   const [shootPlans, setShootPlans] = useState([]);
   const [showShoot, setShowShoot] = useState(false);
   const [shootForm, setShootForm] = useState({title:"",shoot_date:new Date().toISOString().slice(0,10),location:"",deadline:"",notes:""});
+  const [assignments, setAssignments] = useState([]);
+  const [updatingAsn, setUpdatingAsn] = useState(null);
+  const [updateForm, setUpdateForm] = useState({status:"in_progress",completion_link:"",completion_notes:""});
 
   const fetchData = useCallback(async () => {
     try {
-      const [ct, gt, sp] = await Promise.all([
+      const [ct, gt, sp, asn] = await Promise.all([
         axios.get(`${API}/content/my-tasks`).catch(() => ({ data: { tasks: [] } })),
         axios.get(`${API}/tasks`).catch(() => ({ data: { tasks: [] } })),
-        axios.get(`${API}/shoot-plans`).catch(() => ({ data: { plans: [] } }))
+        axios.get(`${API}/shoot-plans`).catch(() => ({ data: { plans: [] } })),
+        axios.get(`${API}/content-assignments`).catch(() => ({ data: { assignments: [] } }))
       ]);
       setTasks(ct.data.tasks || []);
       setGeneralTasks(gt.data.tasks || []);
       setShootPlans(sp.data.plans || []);
+      setAssignments(asn.data.assignments || []);
     } catch {}
     setLoading(false);
   }, []);
@@ -85,6 +90,7 @@ export default function ContentDeveloperDashboard() {
             <TabsTrigger value="completed" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">Completed ({completed.length})</TabsTrigger>
             <TabsTrigger value="general" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white">General Tasks</TabsTrigger>
             <TabsTrigger value="shoots" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="cd-tab-shoots">Shoot Plans ({shootPlans.length})</TabsTrigger>
+            <TabsTrigger value="assignments" className="rounded-full text-xs data-[state=active]:bg-[#3B5249] data-[state=active]:text-white" data-testid="cd-tab-assignments">From SMM ({assignments.filter(a=>a.status!=='completed'&&a.status!=='approved').length})</TabsTrigger>
           </TabsList>
 
           {/* ACTIVE TASKS */}
@@ -162,7 +168,47 @@ export default function ContentDeveloperDashboard() {
         </Tabs>
       </div>
 
-      {/* SHOOT DIALOG */}
+          {/* SMM ASSIGNMENTS */}
+          <TabsContent value="assignments">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <h3 className="font-heading font-medium mb-3">Assignments from SMM / Strategist ({assignments.length})</h3>
+              {assignments.length===0 ? <p className="text-center py-6 text-[#59615D] text-sm">No assignments. Wait for SMM to assign content.</p> :
+                <div className="space-y-2">{assignments.map(a=>(
+                  <div key={a.id} className="border border-[#E5E3DB] rounded-xl p-3" data-testid={`my-asn-${a.id}`}>
+                    <div className="flex justify-between items-start gap-2 flex-wrap">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap"><p className="font-medium text-sm">{a.title}</p>
+                          <Badge variant="outline" className="text-[8px] capitalize">{a.content_type}</Badge>
+                          <Badge variant="outline" className="text-[8px] capitalize">{a.platform}</Badge>
+                          <Badge className={`text-[8px] ${a.status==='completed'||a.status==='approved'?'bg-green-100 text-green-800':a.status==='submitted'?'bg-blue-100 text-blue-800':a.status==='revision'?'bg-orange-100 text-orange-800':a.status==='in_progress'?'bg-purple-100 text-purple-800':'bg-yellow-100 text-yellow-800'}`}>{a.status}</Badge>
+                          {a.priority==='high'&&<Badge className="text-[8px] bg-red-100 text-red-800">HIGH</Badge>}
+                        </div>
+                        <p className="text-[10px] text-[#59615D]">From: {a.assigned_by_name} {a.deadline&&`| ⏰ ${a.deadline}`} {a.revision_count>0&&`| Rev ${a.revision_count}`}</p>
+                        {a.description&&<p className="text-[10px] text-[#59615D] mt-1">{a.description}</p>}
+                        {a.script && <details className="mt-1"><summary className="text-[10px] text-[#3B5249] cursor-pointer underline">View Script</summary><pre className="text-[10px] mt-1 bg-[#F9F8F6] p-2 rounded whitespace-pre-wrap">{a.script}</pre></details>}
+                        {a.reference_links && <p className="text-[10px] text-blue-700 mt-1">🔗 {a.reference_links}</p>}
+                        {a.feedback&&<p className="text-[10px] text-purple-700 mt-1">⚠ Feedback: "{a.feedback}"</p>}
+                        {a.completion_link&&<p className="text-[10px] text-green-700 mt-0.5">✓ Submitted: {a.completion_link}</p>}
+                      </div>
+                      <Button size="sm" className="rounded-full text-[10px] h-7 bg-[#3B5249] text-white" onClick={()=>{setUpdatingAsn(a);setUpdateForm({status:a.status==='assigned'?'in_progress':a.status,completion_link:a.completion_link||"",completion_notes:a.completion_notes||""});}} data-testid={`update-asn-${a.id}`}>Update Status</Button>
+                    </div>
+                  </div>
+                ))}</div>}
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Update Assignment Status Dialog */}
+      <Dialog open={!!updatingAsn} onOpenChange={(o)=>!o&&setUpdatingAsn(null)}><DialogContent className="rounded-2xl" data-testid="update-asn-dialog"><DialogHeader><DialogTitle className="font-heading">Update Status: {updatingAsn?.title}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <Select value={updateForm.status} onValueChange={v=>setUpdateForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["in_progress","submitted","completed"].map(s=><SelectItem key={s} value={s} className="capitalize">{s.replace("_"," ")}</SelectItem>)}</SelectContent></Select>
+          <div><Label className="text-xs">Completion Link (Drive/YouTube/file)</Label><Input value={updateForm.completion_link} onChange={e=>setUpdateForm(f=>({...f,completion_link:e.target.value}))} className="rounded-xl" data-testid="update-link-input"/></div>
+          <div><Label className="text-xs">Notes / Comments to SMM</Label><Input value={updateForm.completion_notes} onChange={e=>setUpdateForm(f=>({...f,completion_notes:e.target.value}))} className="rounded-xl"/></div>
+          <p className="text-[10px] text-[#A66E4E]">📩 SMM will receive a notification with your update</p>
+          <Button onClick={async()=>{try{await axios.put(`${API}/content-assignments/${updatingAsn.id}`,updateForm); toast.success("Updated! SMM notified");setUpdatingAsn(null); fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="update-asn-submit">Submit Update</Button>
+        </div>
+      </DialogContent></Dialog>
       <Dialog open={showShoot} onOpenChange={setShowShoot}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Add Shoot Plan</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <Input placeholder="Title" value={shootForm.title} onChange={e=>setShootForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="shoot-title-input"/>

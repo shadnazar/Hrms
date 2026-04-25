@@ -44,6 +44,10 @@ export default function SocialMediaDashboard() {
   const [showInf, setShowInf] = useState(false);
   const [calForm, setCalForm] = useState({title:"",platform:"instagram",content_type:"post",scheduled_date:"",notes:""});
   const [infForm, setInfForm] = useState({influencer_name:"",contact:"",platform:"instagram",followers:"",category:"beauty",barter_type:"",status:"pending",notes:""});
+  const [assignments, setAssignments] = useState([]);
+  const [contentDevs, setContentDevs] = useState([]);
+  const [showAsn, setShowAsn] = useState(false);
+  const [asnForm, setAsnForm] = useState({title:"",description:"",content_type:"reel",platform:"instagram",script:"",brief:"",reference_links:"",assigned_to:"",assigned_to_name:"",priority:"medium",deadline:""});
 
   const fetchData = useCallback(async () => {
     try {
@@ -62,6 +66,13 @@ export default function SocialMediaDashboard() {
       setTasks(t.data.tasks || []);
       setInstructions(i.data.instructions || []);
       setCalendar(cal.data.entries || []);
+      try {
+        const [as, cds] = await Promise.all([
+          axios.get(`${API}/content-assignments`).catch(()=>({data:{assignments:[]}})),
+          axios.get(`${API}/content-developers`).catch(()=>({data:{content_developers:[]}}))
+        ]);
+        setAssignments(as.data.assignments||[]); setContentDevs(cds.data.content_developers||[]);
+      } catch {}
       try {
         const au = await axios.get(`${API}/all-users`);
         const users = au.data.users || [];
@@ -120,7 +131,7 @@ export default function SocialMediaDashboard() {
 
         <Tabs defaultValue="pillars" className="space-y-6">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{ v: "pillars", l: "Content Pillars" }, { v: "pipeline", l: "Production Pipeline" }, { v: "calendar", l: "Calendar" }, { v: "influencer", l: "Influencer Outreach" }, { v: "tasks", l: "Tasks" }].map(t => (
+            {[{ v: "pillars", l: "Content Pillars" }, { v: "pipeline", l: "Production Pipeline" }, { v: "calendar", l: "Calendar" }, { v: "assignments", l: "CD Assignments" }, { v: "influencer", l: "Influencer Outreach" }, { v: "tasks", l: "Tasks" }].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`smm-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -220,6 +231,45 @@ export default function SocialMediaDashboard() {
               ))}</div>}
           </div></TabsContent>
 
+          {/* CONTENT DEVELOPER ASSIGNMENTS */}
+          <TabsContent value="assignments"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Content Developer Assignments ({assignments.length})</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowAsn(true)} data-testid="add-assignment-btn"><Plus className="w-3 h-3 mr-1"/>Assign Content</Button>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
+              {[{l:"Total",v:assignments.length},{l:"Assigned",v:assignments.filter(a=>a.status==='assigned').length},{l:"In Progress",v:assignments.filter(a=>a.status==='in_progress').length},{l:"Submitted",v:assignments.filter(a=>a.status==='submitted').length},{l:"Completed",v:assignments.filter(a=>a.status==='completed').length}].map(s=>(
+                <div key={s.l} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">{s.l}</p><p className="font-heading text-lg font-bold">{s.v}</p></div>
+              ))}
+            </div>
+            {assignments.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No assignments yet. Click "Assign Content".</p>:
+              <div className="space-y-2" data-testid="assignment-list">{assignments.map(a=>(
+                <div key={a.id} className="border border-[#E5E3DB] rounded-xl p-3" data-testid={`asn-${a.id}`}>
+                  <div className="flex justify-between items-start gap-2 flex-wrap">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap"><p className="font-medium text-sm">{a.title}</p>
+                        <Badge variant="outline" className="text-[8px] capitalize">{a.content_type}</Badge>
+                        <Badge variant="outline" className="text-[8px] capitalize">{a.platform}</Badge>
+                        <Badge className={`text-[8px] ${a.status==='completed'||a.status==='approved'?'bg-green-100 text-green-800':a.status==='submitted'?'bg-blue-100 text-blue-800':a.status==='revision'?'bg-orange-100 text-orange-800':a.status==='in_progress'?'bg-purple-100 text-purple-800':'bg-yellow-100 text-yellow-800'}`}>{a.status}</Badge>
+                        {a.priority==='high'&&<Badge className="text-[8px] bg-red-100 text-red-800">HIGH</Badge>}
+                      </div>
+                      <p className="text-[10px] text-[#59615D]">→ {a.assigned_to_name} {a.deadline&&`| ⏰ ${a.deadline}`} {a.revision_count>0&&`| Rev ${a.revision_count}`}</p>
+                      {a.description&&<p className="text-[10px] text-[#59615D] mt-1">{a.description.slice(0,120)}</p>}
+                      {a.completion_link&&<p className="text-[10px] text-blue-700 mt-1">📎 <a href={a.completion_link} target="_blank" rel="noreferrer" className="underline">Submission</a></p>}
+                      {a.completion_notes&&<p className="text-[10px] text-[#A66E4E] mt-0.5">CD: "{a.completion_notes}"</p>}
+                      {a.feedback&&<p className="text-[10px] text-purple-700 mt-0.5">Feedback: "{a.feedback}"</p>}
+                    </div>
+                    <div className="flex flex-col gap-1 items-end">
+                      {a.status==='submitted'&&<>
+                        <Button size="sm" className="rounded-full text-[9px] h-6 bg-[#6B8E6B] text-white" onClick={async()=>{try{await axios.put(`${API}/content-assignments/${a.id}`,{status:"completed",feedback:"Approved"}); toast.success("Approved"); fetchData();}catch{toast.error("Failed");}}} data-testid={`approve-${a.id}`}>Approve ✓</Button>
+                        <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 text-orange-600" onClick={async()=>{const fb=window.prompt("Revision notes:");if(fb){try{await axios.put(`${API}/content-assignments/${a.id}`,{status:"revision",feedback:fb}); toast.success("Sent for revision"); fetchData();}catch{toast.error("Failed");}}}}>Revision</Button>
+                      </>}
+                      <Button size="sm" variant="ghost" className="h-5 w-5 p-0 text-red-400" onClick={async()=>{if(window.confirm("Delete?")){await axios.delete(`${API}/content-assignments/${a.id}`); fetchData();}}}>×</Button>
+                    </div>
+                  </div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
+
           {/* INFLUENCER OUTREACH */}
           <TabsContent value="influencer"><div className="bg-white rounded-2xl border border-[#E5E3DB] p-5">
             <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Influencer Outreach</h3><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowInf(true)} data-testid="add-influencer-btn"><Plus className="w-3 h-3 mr-1"/>Add Influencer</Button></div>
@@ -305,6 +355,26 @@ export default function SocialMediaDashboard() {
           <Input type="date" placeholder="Scheduled Date" value={calForm.scheduled_date} onChange={e=>setCalForm(f=>({...f,scheduled_date:e.target.value}))} className="rounded-xl"/>
           <Textarea placeholder="Notes" value={calForm.notes} onChange={e=>setCalForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/>
           <Button onClick={async()=>{if(!calForm.title)return toast.error("Title required");try{await axios.post(`${API}/content-calendar`,calForm); toast.success("Scheduled");setShowCal(false);setCalForm({title:"",platform:"instagram",content_type:"post",scheduled_date:"",notes:""}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="cal-submit">Schedule</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Assignment Dialog */}
+      <Dialog open={showAsn} onOpenChange={setShowAsn}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="asn-dialog"><DialogHeader><DialogTitle className="font-heading">Assign Content to Developer</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <Input placeholder="Title *" value={asnForm.title} onChange={e=>setAsnForm(f=>({...f,title:e.target.value}))} className="rounded-xl" data-testid="asn-title-input"/>
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={asnForm.content_type} onValueChange={v=>setAsnForm(f=>({...f,content_type:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["reel","post","story","video","script","design","edit","carousel","ad","other"].map(t=><SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}</SelectContent></Select>
+            <Select value={asnForm.platform} onValueChange={v=>setAsnForm(f=>({...f,platform:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["instagram","facebook","youtube","tiktok","linkedin","whatsapp","blog","other"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select>
+          </div>
+          <Select value={asnForm.assigned_to} onValueChange={v=>{const cd=contentDevs.find(x=>x.id===v); setAsnForm(f=>({...f,assigned_to:v,assigned_to_name:cd?.name||""}));}}><SelectTrigger className="rounded-xl" data-testid="asn-cd-select"><SelectValue placeholder="Select Content Developer *"/></SelectTrigger><SelectContent>{contentDevs.map(cd=><SelectItem key={cd.id} value={cd.id}>{cd.name}</SelectItem>)}</SelectContent></Select>
+          <Textarea placeholder="Description / Brief" value={asnForm.description} onChange={e=>setAsnForm(f=>({...f,description:e.target.value}))} className="rounded-xl" rows={2}/>
+          <Textarea placeholder="Script (full text)" value={asnForm.script} onChange={e=>setAsnForm(f=>({...f,script:e.target.value}))} className="rounded-xl" rows={3}/>
+          <Input placeholder="Reference Links (comma separated)" value={asnForm.reference_links} onChange={e=>setAsnForm(f=>({...f,reference_links:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={asnForm.priority} onValueChange={v=>setAsnForm(f=>({...f,priority:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["low","medium","high","urgent"].map(p=><SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent></Select>
+            <Input type="date" placeholder="Deadline" value={asnForm.deadline} onChange={e=>setAsnForm(f=>({...f,deadline:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <Button onClick={async()=>{if(!asnForm.title||!asnForm.assigned_to)return toast.error("Title & developer required");try{await axios.post(`${API}/content-assignments`,asnForm); toast.success("Assigned!");setShowAsn(false);setAsnForm({title:"",description:"",content_type:"reel",platform:"instagram",script:"",brief:"",reference_links:"",assigned_to:"",assigned_to_name:"",priority:"medium",deadline:""}); fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="asn-submit">Assign to Developer</Button>
         </div>
       </DialogContent></Dialog>
 

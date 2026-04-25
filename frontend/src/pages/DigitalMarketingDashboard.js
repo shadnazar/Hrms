@@ -29,6 +29,12 @@ export default function DigitalMarketingDashboard() {
   const [showLead, setShowLead] = useState(false);
   const [campForm, setCampForm] = useState({name:"",manager:"",objective:"",budget:0,status:"running",platform:"facebook"});
   const [analytics, setAnalytics] = useState({platforms:[],summary:{}});
+  const [platformGroups, setPlatformGroups] = useState([]);
+  const [metricsCampaign, setMetricsCampaign] = useState(null);
+  const [metricsList, setMetricsList] = useState([]);
+  const [metricsTotals, setMetricsTotals] = useState({});
+  const [showMetric, setShowMetric] = useState(false);
+  const [metricForm, setMetricForm] = useState({date:new Date().toISOString().slice(0,10),leads:0,impressions:0,messages:0,clicks:0,spend:0,conversions:0,reach:0,engagement:0,notes:""});
   const [leadForm, setLeadForm] = useState({campaign_id:"",name:"",phone:"",email:"",type:"customer",department:"sales_manager",notes:""});
   const [month, setMonth] = useState((new Date().getMonth()+1).toString());
   const [year, setYear] = useState(new Date().getFullYear().toString());
@@ -39,13 +45,24 @@ export default function DigitalMarketingDashboard() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [c, l, a] = await Promise.all([
+      const [c, l, a, p] = await Promise.all([
         axios.get(`${API}/campaigns`).catch(()=>({data:{campaigns:[]}})),
         axios.get(`${API}/campaign-leads`).catch(()=>({data:{leads:[]}})),
-        axios.get(`${API}/campaigns/analytics`).catch(()=>({data:{platforms:[],summary:{}}}))
+        axios.get(`${API}/campaigns/analytics`).catch(()=>({data:{platforms:[],summary:{}}})),
+        axios.get(`${API}/campaigns/by-platform`).catch(()=>({data:{groups:[]}}))
       ]);
       setCampaigns(c.data.campaigns||[]); setLeads(l.data.leads||[]); setAnalytics(a.data);
+      setPlatformGroups(p.data.groups||[]);
     } catch {}
+
+    const loadMetricsForCampaign = async (camp) => {
+      setMetricsCampaign(camp);
+      try {
+        const r = await axios.get(`${API}/campaigns/${camp.id}/daily-metrics`);
+        setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{});
+      } catch {}
+    };
+    window.__dmLoadMetrics = loadMetricsForCampaign;
     setLoading(false);
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
@@ -92,6 +109,8 @@ export default function DigitalMarketingDashboard() {
             <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Leads ({totalLeads})</TabsTrigger>
             <TabsTrigger value="reports" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3">Reports</TabsTrigger>
             <TabsTrigger value="analytics" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-analytics">Analytics</TabsTrigger>
+            <TabsTrigger value="metrics" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-metrics">Daily Metrics</TabsTrigger>
+            <TabsTrigger value="platforms" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-platforms">Meta vs Google</TabsTrigger>
           </TabsList>
 
           {/* CAMPAIGNS */}
@@ -162,8 +181,72 @@ export default function DigitalMarketingDashboard() {
                   <tr key={p.platform} className="border-b" data-testid={`platform-${p.platform}`}><td className="p-2 font-medium capitalize">{p.platform}</td><td className="p-2">Rs.{p.spend}</td><td className="p-2">{p.leads}</td><td className="p-2">{p.conversions}</td><td className="p-2">Rs.{p.cpl}</td><td className="p-2">{p.conversion_rate}%</td></tr>
                 ))}</tbody></table></div>}
           </div></TabsContent>
+
+          {/* DAILY METRICS — per campaign per day */}
+          <TabsContent value="metrics"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-3">Daily Metrics Tracker</h3>
+            <p className="text-[10px] text-[#59615D] mb-3">Pick a campaign, then log metrics per day (leads/impressions/messages/clicks/spend/conversions).</p>
+            <Select value={metricsCampaign?.id||""} onValueChange={async(v)=>{const c=campaigns.find(x=>x.id===v); if(c){setMetricsCampaign(c); try{const r=await axios.get(`${API}/campaigns/${v}/daily-metrics`); setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{});}catch{}}}}><SelectTrigger className="rounded-xl mb-3" data-testid="metrics-camp-select"><SelectValue placeholder="Select campaign"/></SelectTrigger><SelectContent>{campaigns.map(c=><SelectItem key={c.id} value={c.id}>{c.name} ({c.platform||'—'})</SelectItem>)}</SelectContent></Select>
+            {metricsCampaign && <>
+              <div className="flex justify-between items-center mb-3"><h4 className="font-medium text-sm">{metricsCampaign.name}</h4><Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowMetric(true)} data-testid="add-metric-btn"><Plus className="w-3 h-3 mr-1"/>Log Today's Metrics</Button></div>
+              <div className="grid grid-cols-3 md:grid-cols-6 gap-2 mb-3">
+                {[{l:"Leads",v:metricsTotals.leads||0},{l:"Impressions",v:metricsTotals.impressions||0},{l:"Messages",v:metricsTotals.messages||0},{l:"Clicks",v:metricsTotals.clicks||0},{l:"Spend",v:`Rs.${metricsTotals.spend||0}`},{l:"Conversions",v:metricsTotals.conversions||0}].map(s=>(
+                  <div key={s.l} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] uppercase">{s.l}</p><p className="font-heading text-sm font-bold">{s.v}</p></div>
+                ))}
+              </div>
+              <p className="text-[10px] text-[#A66E4E] mb-2">CTR: {metricsTotals.ctr||0}% | CPL: Rs.{metricsTotals.cpl||0}</p>
+              {metricsList.length===0?<p className="text-center py-4 text-[#59615D] text-sm">No daily metrics yet</p>:
+                <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-[#F9F8F6]">{["Date","Leads","Impr","Msgs","Clicks","Spend","Conv"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                  <tbody>{metricsList.map(m=>(
+                    <tr key={m.id} className="border-b" data-testid={`metric-${m.date}`}><td className="p-2 font-medium">{m.date}</td><td className="p-2">{m.leads}</td><td className="p-2">{m.impressions}</td><td className="p-2">{m.messages}</td><td className="p-2">{m.clicks}</td><td className="p-2">Rs.{m.spend}</td><td className="p-2">{m.conversions}</td></tr>
+                  ))}</tbody></table></div>}
+            </>}
+          </div></TabsContent>
+
+          {/* META vs GOOGLE GROUPED */}
+          <TabsContent value="platforms"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Campaigns by Platform Family (Meta / Google / Other)</h3>
+            {platformGroups.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No campaigns. Create campaign with platform set to FB/IG/Google/YouTube.</p>:
+              <div className="space-y-3">{platformGroups.map(g=>(
+                <div key={g.platform} className={`border-2 rounded-xl p-4 ${g.platform==='meta'?'border-blue-300 bg-blue-50':g.platform==='google'?'border-green-300 bg-green-50':'border-[#E5E3DB]'}`} data-testid={`platform-group-${g.platform}`}>
+                  <div className="flex justify-between items-center mb-3"><h4 className="font-heading text-base font-bold uppercase">{g.platform==='meta'?'📘 META (Facebook + Instagram + WhatsApp)':g.platform==='google'?'🔴 GOOGLE (Google Ads + YouTube)':g.platform.toUpperCase()}</h4><Badge className="text-[10px]">{g.campaigns.length} campaigns</Badge></div>
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
+                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Spend</p><p className="font-heading text-base font-bold">Rs.{g.total_spend}</p></div>
+                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Leads</p><p className="font-heading text-base font-bold">{g.total_leads}</p></div>
+                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Impressions</p><p className="font-heading text-base font-bold">{g.total_impressions}</p></div>
+                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Messages</p><p className="font-heading text-base font-bold">{g.total_messages}</p></div>
+                    <div className="bg-white rounded-lg p-2"><p className="text-[9px] uppercase">Conversions</p><p className="font-heading text-base font-bold">{g.total_conversions}</p></div>
+                  </div>
+                  <div className="space-y-1">{g.campaigns.map(c=>(
+                    <div key={c.id} className="flex justify-between items-center bg-white rounded-lg p-2 text-xs">
+                      <span><span className="font-medium">{c.name}</span> <Badge variant="outline" className="text-[8px] ml-1 capitalize">{c.platform}</Badge></span>
+                      <span className="text-[10px] text-[#59615D]">Budget: Rs.{c.budget||0} | Spend: Rs.{c.spend||0} | Leads: {c.leads_count||0}</span>
+                    </div>
+                  ))}</div>
+                </div>
+              ))}</div>}
+          </div></TabsContent>
         </Tabs>
       </div>
+
+      {/* Metric Log Dialog */}
+      <Dialog open={showMetric} onOpenChange={setShowMetric}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="metric-dialog"><DialogHeader><DialogTitle className="font-heading">Log Daily Metrics — {metricsCampaign?.name}</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <div><Label className="text-xs">Date</Label><Input type="date" value={metricForm.date} onChange={e=>setMetricForm(f=>({...f,date:e.target.value}))} className="rounded-xl" data-testid="metric-date-input"/></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-xs">Leads</Label><Input type="number" value={metricForm.leads} onChange={e=>setMetricForm(f=>({...f,leads:e.target.value}))} className="rounded-xl" data-testid="metric-leads-input"/></div>
+            <div><Label className="text-xs">Impressions</Label><Input type="number" value={metricForm.impressions} onChange={e=>setMetricForm(f=>({...f,impressions:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Messages</Label><Input type="number" value={metricForm.messages} onChange={e=>setMetricForm(f=>({...f,messages:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Clicks</Label><Input type="number" value={metricForm.clicks} onChange={e=>setMetricForm(f=>({...f,clicks:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Spend (Rs.)</Label><Input type="number" value={metricForm.spend} onChange={e=>setMetricForm(f=>({...f,spend:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Conversions</Label><Input type="number" value={metricForm.conversions} onChange={e=>setMetricForm(f=>({...f,conversions:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Reach</Label><Input type="number" value={metricForm.reach} onChange={e=>setMetricForm(f=>({...f,reach:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Engagement</Label><Input type="number" value={metricForm.engagement} onChange={e=>setMetricForm(f=>({...f,engagement:e.target.value}))} className="rounded-xl"/></div>
+          </div>
+          <Input placeholder="Notes" value={metricForm.notes} onChange={e=>setMetricForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/>
+          <Button onClick={async()=>{if(!metricsCampaign)return toast.error("Select campaign");try{await axios.post(`${API}/campaigns/${metricsCampaign.id}/daily-metrics`,metricForm); toast.success("Metrics logged"); setShowMetric(false); const r=await axios.get(`${API}/campaigns/${metricsCampaign.id}/daily-metrics`); setMetricsList(r.data.metrics||[]); setMetricsTotals(r.data.totals||{}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="metric-submit">Save Metrics</Button>
+        </div>
+      </DialogContent></Dialog>
 
       {/* CREATE CAMPAIGN */}
       <Dialog open={showCampaign} onOpenChange={setShowCampaign}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">New Campaign</DialogTitle></DialogHeader>

@@ -3063,6 +3063,174 @@ async def seed_employee_tasks(user_id: str, data: dict, current_user: dict = Dep
 
 # ==================== BATCH 2-6: ALL NEW ENDPOINTS ====================
 
+# ----- SMM ↔ Content Developer DIRECT ASSIGNMENT (script/post/reel/edit/design — any type) -----
+@api_router.post("/content-assignments")
+async def create_content_assignment(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist']: raise HTTPException(status_code=403)
+    asn = {"id": f"casn-{uuid.uuid4().hex[:8]}",
+           "title": data.get("title",""), "description": data.get("description",""),
+           "content_type": data.get("content_type","reel"),  # reel | post | story | video | script | design | edit | other
+           "platform": data.get("platform","instagram"),
+           "script": data.get("script",""), "brief": data.get("brief",""),
+           "reference_links": data.get("reference_links",""),
+           "assigned_to": data.get("assigned_to",""), "assigned_to_name": data.get("assigned_to_name",""),
+           "assigned_by": current_user['id'], "assigned_by_name": current_user.get('name',''),
+           "assigned_by_role": current_user['role'],
+           "priority": data.get("priority","medium"),
+           "deadline": data.get("deadline",""),
+           "status": "assigned",  # assigned | in_progress | submitted | approved | revision | completed
+           "completion_link": "", "completion_notes": "",
+           "feedback": "", "revision_count": 0,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.content_assignments.insert_one(asn); asn.pop("_id", None)
+    if asn['assigned_to']:
+        await _notify(user_id=asn['assigned_to'],
+                      title="New Content Assignment",
+                      message=f"{asn['assigned_by_name']} assigned: {asn['title']} ({asn['content_type']})",
+                      ntype="info", link="/content-developer")
+    return {"assignment": asn}
+
+@api_router.get("/content-assignments")
+async def get_content_assignments(current_user: dict = Depends(get_current_user)):
+    role = current_user['role']
+    uid = current_user['id']
+    if role in ['admin']:
+        q = {}
+    elif role in ['social_media_manager', 'content_strategist']:
+        q = {"assigned_by": uid}
+    elif role == 'content_developer':
+        q = {"assigned_to": uid}
+    else:
+        raise HTTPException(status_code=403)
+    items = await db.content_assignments.find(q, {"_id": 0}).sort("created_at", -1).to_list(300)
+    stats = {"total": len(items),
+             "assigned": len([i for i in items if i['status']=='assigned']),
+             "in_progress": len([i for i in items if i['status']=='in_progress']),
+             "submitted": len([i for i in items if i['status']=='submitted']),
+             "completed": len([i for i in items if i['status']=='completed']),
+             "revision": len([i for i in items if i['status']=='revision'])}
+    return {"assignments": items, "stats": stats}
+
+@api_router.put("/content-assignments/{aid}")
+async def update_content_assignment(aid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    asn = await db.content_assignments.find_one({"id": aid}, {"_id": 0})
+    if not asn: raise HTTPException(status_code=404)
+    role = current_user['role']
+    uid = current_user['id']
+    # Permissions: assignee can update status/completion, assigner can give feedback/approve, admin all
+    update = {k: v for k, v in data.items() if k not in ["id","_id","assigned_to","assigned_by","created_at"]}
+    if role == 'content_developer' and asn['assigned_to'] != uid: raise HTTPException(status_code=403)
+    if role in ['social_media_manager','content_strategist'] and asn['assigned_by'] != uid and role != 'admin':
+        if role != 'admin': raise HTTPException(status_code=403)
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if update.get("status") == "revision":
+        update["revision_count"] = (asn.get("revision_count", 0) or 0) + 1
+    await db.content_assignments.update_one({"id": aid}, {"$set": update})
+    # Cross-notifications
+    new_status = update.get("status")
+    if new_status and role == 'content_developer':
+        # CD updated → notify assigner
+        await _notify(user_id=asn['assigned_by'],
+                      title=f"Content {new_status.replace('_',' ').title()}",
+                      message=f"{current_user.get('name','')} updated '{asn['title']}' to {new_status}",
+                      ntype="info" if new_status != "submitted" else "success",
+                      link="/social-media")
+    elif new_status in ("revision","approved","completed") and role in ('social_media_manager','content_strategist','admin'):
+        # Assigner gave feedback → notify CD
+        await _notify(user_id=asn['assigned_to'],
+                      title=f"Content {new_status.replace('_',' ').title()}",
+                      message=f"{current_user.get('name','')}: {update.get('feedback','')[:100]}",
+                      ntype="warning" if new_status == "revision" else "success",
+                      link="/content-developer")
+    return {"message": "Updated"}
+
+@api_router.delete("/content-assignments/{aid}")
+async def delete_content_assignment(aid: str, current_user: dict = Depends(get_current_user)):
+    asn = await db.content_assignments.find_one({"id": aid}, {"_id": 0})
+    if not asn: raise HTTPException(status_code=404)
+    if current_user['role'] != 'admin' and asn['assigned_by'] != current_user['id']:
+        raise HTTPException(status_code=403)
+    await db.content_assignments.delete_one({"id": aid})
+    return {"message": "Deleted"}
+
+# Get list of content developers for SMM/strategist dropdown
+@api_router.get("/content-developers")
+async def list_content_devs(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','social_media_manager','content_strategist','hr_manager']:
+        raise HTTPException(status_code=403)
+    cds = await db.content_developers.find({}, {"_id": 0, "id": 1, "name": 1, "email": 1}).to_list(50)
+    return {"content_developers": cds}
+
+# ----- DIGITAL MARKETING: per-day metrics per campaign (Meta vs Google etc.) -----
+@api_router.post("/campaigns/{cid}/daily-metrics")
+async def add_daily_metric(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    metric_date = data.get("date", date.today().isoformat())
+    # Upsert per (campaign_id, date)
+    rec = {"id": f"dm-{uuid.uuid4().hex[:8]}", "campaign_id": cid,
+           "date": metric_date,
+           "leads": int(data.get("leads", 0)), "impressions": int(data.get("impressions", 0)),
+           "messages": int(data.get("messages", 0)), "clicks": int(data.get("clicks", 0)),
+           "spend": float(data.get("spend", 0)), "conversions": int(data.get("conversions", 0)),
+           "reach": int(data.get("reach", 0)), "engagement": int(data.get("engagement", 0)),
+           "notes": data.get("notes", ""),
+           "logged_by": current_user['id'], "logged_by_name": current_user.get('name',''),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.campaign_daily_metrics.update_one({"campaign_id": cid, "date": metric_date},
+                                               {"$set": rec}, upsert=True)
+    # Roll up totals on the campaign for quick KPIs
+    pipeline = [{"$match": {"campaign_id": cid}},
+                {"$group": {"_id": "$campaign_id",
+                            "total_leads": {"$sum": "$leads"},
+                            "total_impressions": {"$sum": "$impressions"},
+                            "total_messages": {"$sum": "$messages"},
+                            "total_clicks": {"$sum": "$clicks"},
+                            "total_spend": {"$sum": "$spend"},
+                            "total_conversions": {"$sum": "$conversions"}}}]
+    agg = await db.campaign_daily_metrics.aggregate(pipeline).to_list(1)
+    if agg:
+        a = agg[0]
+        await db.campaigns.update_one({"id": cid}, {"$set": {
+            "leads_count": a['total_leads'], "impressions": a['total_impressions'],
+            "messages": a['total_messages'], "clicks": a['total_clicks'],
+            "spend": a['total_spend'], "conversions": a['total_conversions']}})
+    return {"metric": rec}
+
+@api_router.get("/campaigns/{cid}/daily-metrics")
+async def get_daily_metrics(cid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    rows = await db.campaign_daily_metrics.find({"campaign_id": cid}, {"_id": 0}).sort("date", -1).to_list(365)
+    totals = {"leads": sum(r['leads'] for r in rows), "impressions": sum(r['impressions'] for r in rows),
+              "messages": sum(r['messages'] for r in rows), "clicks": sum(r['clicks'] for r in rows),
+              "spend": round(sum(r['spend'] for r in rows), 2),
+              "conversions": sum(r['conversions'] for r in rows),
+              "ctr": round((sum(r['clicks'] for r in rows) / sum(r['impressions'] for r in rows) * 100), 2) if sum(r['impressions'] for r in rows) else 0,
+              "cpl": round(sum(r['spend'] for r in rows) / sum(r['leads'] for r in rows), 2) if sum(r['leads'] for r in rows) else 0}
+    return {"metrics": rows, "totals": totals}
+
+# Group all campaigns by platform (Meta/Google/etc.)
+@api_router.get("/campaigns/by-platform")
+async def campaigns_by_platform(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']: raise HTTPException(status_code=403)
+    campaigns = await db.campaigns.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    # Map subplatform → parent (Meta = facebook+instagram+whatsapp; Google = google+youtube)
+    def parent_of(p):
+        p = (p or "other").lower()
+        if p in ("facebook","instagram","whatsapp","meta"): return "meta"
+        if p in ("google","youtube","youtube_ads","gads"): return "google"
+        return p
+    groups = {}
+    for c in campaigns:
+        parent = parent_of(c.get("platform"))
+        groups.setdefault(parent, {"platform": parent, "campaigns": [], "total_spend": 0, "total_leads": 0, "total_impressions": 0, "total_messages": 0, "total_conversions": 0})
+        groups[parent]["campaigns"].append(c)
+        groups[parent]["total_spend"] += float(c.get("spend", 0) or 0)
+        groups[parent]["total_leads"] += int(c.get("leads_count", 0) or 0)
+        groups[parent]["total_impressions"] += int(c.get("impressions", 0) or 0)
+        groups[parent]["total_messages"] += int(c.get("messages", 0) or 0)
+        groups[parent]["total_conversions"] += int(c.get("conversions", 0) or 0)
+    return {"groups": list(groups.values())}
+
 # ----- Helper: notify user/role -----
 async def _notify(*, user_id: str = "", role: str = "", title: str = "", message: str = "", ntype: str = "info", link: str = ""):
     try:
@@ -3518,6 +3686,10 @@ async def startup():
     await db.hr_call_logs.create_index("call_date")
     await db.hr_call_logs.create_index("linked_candidate_id")
     await db.hiring_candidates.create_index("forwarded_to")
+    await db.content_assignments.create_index("assigned_to")
+    await db.content_assignments.create_index("assigned_by")
+    await db.content_assignments.create_index("status")
+    await db.campaign_daily_metrics.create_index([("campaign_id", 1), ("date", -1)])
     await db.attendance.create_index([("user_id", 1), ("date", 1)])
     await db.employee_tasks.create_index([("user_id", 1), ("date", 1)])
     await db.fund_requests.create_index("status")
