@@ -92,10 +92,12 @@ def create_token(user_id, email, role):
 
 ROLE_COLLECTIONS = {
     "admin": "admins", "sales_manager": "sales_managers", "district_manager": "managers",
+    "assistant_sales_manager": "assistant_sales_managers", "assistant_district_manager": "assistant_district_managers",
     "telecaller": "telecallers", "agent": "agents", "finance_manager": "finance_managers",
     "hr_manager": "hr_managers", "social_media_manager": "social_media_managers",
     "inhouse_telecaller": "inhouse_telecallers", "content_strategist": "content_strategists",
-    "content_developer": "content_developers"
+    "content_developer": "content_developers", "inventory_manager": "inventory_managers",
+    "digital_marketing_manager": "digital_marketing_managers"
 }
 AUTH_COLLECTIONS = {v: k for k, v in ROLE_COLLECTIONS.items()}
 
@@ -152,7 +154,11 @@ SEED_USERS = {
         {"id": "iht-002", "email": "inhouse2@celestaglow.com", "name": "Sneha Raj", "password": "ih123", "total_contacted": 0, "total_followups": 0, "salary": 14000, "incentive": 1500}
     ],
     "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123", "salary": 18000, "incentive": 2000}],
-    "content_developers": [{"id": "cd-001", "email": "contentdev@celestaglow.com", "name": "Arun Mohan", "password": "cd123", "salary": 18000, "incentive": 2000}]
+    "content_developers": [{"id": "cd-001", "email": "contentdev@celestaglow.com", "name": "Arun Mohan", "password": "cd123", "salary": 18000, "incentive": 2000}],
+    "assistant_sales_managers": [{"id": "asm-001", "email": "asstsa@celestaglow.com", "name": "Ravi Kumar", "password": "asm123", "commission_earned": 0, "salary": 18000, "incentive": 3000, "managed_by": "sm-001"}],
+    "assistant_district_managers": [{"id": "adm-001", "email": "asstdm@celestaglow.com", "name": "Pradeep Nair", "password": "adm123", "commission_earned": 0, "salary": 18000, "incentive": 3000, "managed_by": "mgr-001", "district": "Ernakulam"}],
+    "inventory_managers": [{"id": "inv-001", "email": "inventory@celestaglow.com", "name": "Sajan Thomas", "password": "inv123", "salary": 18000, "incentive": 2000}],
+    "digital_marketing_managers": [{"id": "dmm-001", "email": "digitalmarketing@celestaglow.com", "name": "Anil Raj", "password": "dm123", "salary": 20000, "incentive": 3000}]
 }
 
 async def seed_database():
@@ -704,7 +710,7 @@ async def get_content_strategists(current_user: dict = Depends(get_current_user)
 
 @api_router.get("/all-users")
 async def get_all_users(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin', 'hr_manager', 'social_media_manager', 'finance_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin', 'hr_manager', 'social_media_manager', 'finance_manager', 'district_manager', 'sales_manager']: raise HTTPException(status_code=403)
     all_users = []
     for coll_name, role in AUTH_COLLECTIONS.items():
         users = await db[coll_name].find({}, {"_id": 0, "password_hash": 0}).to_list(100)
@@ -754,6 +760,10 @@ api_router.add_api_route("/social-media-managers", _create_user_factory("social_
 api_router.add_api_route("/inhouse-telecallers", _create_user_factory("inhouse_telecallers","iht","ih123",{"total_contacted":0,"total_followups":0}), methods=["POST"])
 api_router.add_api_route("/content-strategists", _create_user_factory("content_strategists","cs","cs123",{}), methods=["POST"])
 api_router.add_api_route("/content-developers", _create_user_factory("content_developers","cd","cd123",{}), methods=["POST"])
+api_router.add_api_route("/assistant-sales-managers", _create_user_factory("assistant_sales_managers","asm","asm123",{"commission_earned":0,"managed_by":""}), methods=["POST"])
+api_router.add_api_route("/assistant-district-managers", _create_user_factory("assistant_district_managers","adm","adm123",{"commission_earned":0,"managed_by":"","district":""}), methods=["POST"])
+api_router.add_api_route("/inventory-managers", _create_user_factory("inventory_managers","inv","inv123",{}), methods=["POST"])
+api_router.add_api_route("/digital-marketing-managers", _create_user_factory("digital_marketing_managers","dmm","dm123",{}), methods=["POST"])
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
@@ -766,7 +776,7 @@ async def create_hr_member(data: dict, current_user: dict = Depends(get_current_
 
 @api_router.put("/users/{user_id}/update")
 async def update_user(user_id: str, data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin','district_manager','sales_manager']: raise HTTPException(status_code=403)
+    if current_user['role'] not in ['admin','district_manager','sales_manager','hr_manager','assistant_district_manager','assistant_sales_manager']: raise HTTPException(status_code=403)
     for coll in ROLE_COLLECTIONS.values():
         u = await db[coll].find_one({"id": user_id})
         if u:
@@ -2361,6 +2371,319 @@ async def update_hiring_candidate(cid: str, data: dict, current_user: dict = Dep
     await db.hiring_candidates.update_one({"id": cid}, {"$set": update})
     return {"message": "Candidate updated"}
 
+
+
+# ==================== PROMOTION ENDPOINTS ====================
+@api_router.post("/promote/agent-to-adm")
+async def promote_agent_to_adm(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'district_manager']:
+        raise HTTPException(status_code=403)
+    agent_id = data.get("agent_id", "")
+    agent = await db.agents.find_one({"id": agent_id}, {"_id": 0})
+    if not agent: raise HTTPException(status_code=404, detail="Agent not found")
+    new_id = f"adm-{uuid.uuid4().hex[:6]}"
+    adm = {"id": new_id, "name": agent['name'], "email": agent['email'], "password_hash": agent.get('password_hash',''),
+           "phone": agent.get('phone',''), "district": agent.get('district',''), "region_id": agent.get('region_id',''),
+           "salary": agent.get('salary',0), "incentive": agent.get('incentive',0), "commission_earned": 0,
+           "managed_by": current_user['id'], "status": "active",
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.assistant_district_managers.insert_one(adm)
+    await db.agents.delete_one({"id": agent_id})
+    adm.pop("_id", None)
+    return {"message": f"{agent['name']} promoted to Assistant District Manager", "user": adm}
+
+@api_router.post("/promote/tc-to-asm")
+async def promote_tc_to_asm(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'sales_manager']:
+        raise HTTPException(status_code=403)
+    tc_id = data.get("telecaller_id", "")
+    tc = await db.telecallers.find_one({"id": tc_id}, {"_id": 0})
+    if not tc: raise HTTPException(status_code=404, detail="Telecaller not found")
+    new_id = f"asm-{uuid.uuid4().hex[:6]}"
+    asm = {"id": new_id, "name": tc['name'], "email": tc['email'], "password_hash": tc.get('password_hash',''),
+           "phone": tc.get('phone',''), "salary": tc.get('salary',0), "incentive": tc.get('incentive',0),
+           "commission_earned": 0, "managed_by": current_user['id'], "status": "active",
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.assistant_sales_managers.insert_one(asm)
+    await db.telecallers.delete_one({"id": tc_id})
+    asm.pop("_id", None)
+    return {"message": f"{tc['name']} promoted to Assistant Sales Manager", "user": asm}
+
+# ==================== INVENTORY MANAGER ====================
+@api_router.get("/inventory/orders")
+async def get_inventory_orders(status: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager']:
+        raise HTTPException(status_code=403)
+    query = {}
+    if status: query['status'] = status
+    orders = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    stats = {"total": len(orders), "pending": len([o for o in orders if o.get('status')=='pending']),
+             "confirmed": len([o for o in orders if o.get('status')=='confirmed']),
+             "shipped": len([o for o in orders if o.get('status')=='shipped']),
+             "delivered": len([o for o in orders if o.get('status')=='delivered']),
+             "not_shipped": len([o for o in orders if o.get('status')=='confirmed' and not o.get('shipped_at')])}
+    return {"orders": orders, "stats": stats}
+
+@api_router.put("/inventory/orders/{oid}/ship")
+async def mark_order_shipped(oid: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager']:
+        raise HTTPException(status_code=403)
+    await db.orders.update_one({"id": oid}, {"$set": {"status": "shipped", "shipped_at": datetime.now(timezone.utc).isoformat(), "shipped_by": current_user['id']}})
+    return {"message": "Order marked as shipped"}
+
+@api_router.put("/inventory/orders/{oid}/deliver")
+async def mark_order_delivered_inv(oid: str, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'inventory_manager']:
+        raise HTTPException(status_code=403)
+    order = await db.orders.find_one({"id": oid}, {"_id": 0})
+    if not order: raise HTTPException(status_code=404)
+    await db.orders.update_one({"id": oid}, {"$set": {"status": "delivered", "delivered_at": datetime.now(timezone.utc).isoformat(), "delivered_by": current_user['id']}})
+    # Trigger commission chain
+    pay_method = "cash" if order.get('payment_type') == "cod" else "bank"
+    await record_transaction("credit", "order_revenue", order['total_amount'], f"Order {oid} delivered", reference_id=oid, method=pay_method, created_by=current_user['id'])
+    # Commission for creator
+    creator_id = order.get('created_by', '')
+    creator_role = None
+    for coll_name, role in AUTH_COLLECTIONS.items():
+        u = await db[coll_name].find_one({"id": creator_id})
+        if u: creator_role = role; break
+    rates = await db.config.find_one({"id": "commission_rates"}, {"_id": 0})
+    rate_map = rates.get("rates", {}) if rates else {"telecaller": 8, "agent": 10, "district_manager": 5, "sales_manager": 5, "assistant_district_manager": 3, "assistant_sales_manager": 3, "inhouse_telecaller": 10}
+    if creator_role and creator_role in rate_map:
+        comm_amt = round(order['total_amount'] * rate_map[creator_role] / 100, 2)
+        comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": creator_id, "user_name": order.get('customer_name',''),
+                "user_role": creator_role, "order_id": oid, "commission_amount": comm_amt,
+                "status": "credited", "created_at": datetime.now(timezone.utc).isoformat()}
+        await db.commissions.insert_one(comm)
+        coll = ROLE_COLLECTIONS.get(creator_role)
+        if coll: await db[coll].update_one({"id": creator_id}, {"$inc": {"commission_earned": comm_amt}})
+    # Manager commission chain
+    if creator_role == 'agent':
+        for mgr in await db.managers.find({}, {"_id": 0}).to_list(20):
+            mgr_rate = rate_map.get('district_manager', 5)
+            mgr_comm = round(order['total_amount'] * mgr_rate / 100, 2)
+            await db.commissions.insert_one({"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": mgr['id'], "user_name": mgr['name'], "user_role": "district_manager", "order_id": oid, "commission_amount": mgr_comm, "status": "credited", "created_at": datetime.now(timezone.utc).isoformat()})
+            await db.managers.update_one({"id": mgr['id']}, {"$inc": {"commission_earned": mgr_comm}})
+            break
+    elif creator_role == 'telecaller':
+        for sm in await db.sales_managers.find({}, {"_id": 0}).to_list(5):
+            sm_rate = rate_map.get('sales_manager', 5)
+            sm_comm = round(order['total_amount'] * sm_rate / 100, 2)
+            await db.commissions.insert_one({"id": f"comm-{uuid.uuid4().hex[:8]}", "user_id": sm['id'], "user_name": sm['name'], "user_role": "sales_manager", "order_id": oid, "commission_amount": sm_comm, "status": "credited", "created_at": datetime.now(timezone.utc).isoformat()})
+            await db.sales_managers.update_one({"id": sm['id']}, {"$inc": {"commission_earned": sm_comm}})
+            break
+    return {"message": "Order delivered, commissions credited"}
+
+# ==================== ATTENDANCE ====================
+@api_router.post("/attendance")
+async def mark_attendance(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    att = {"id": f"att-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id",""), "user_name": data.get("user_name",""),
+           "date": data.get("date", date.today().isoformat()), "login_time": data.get("login_time","09:30"),
+           "logout_time": data.get("logout_time","18:00"), "status": data.get("status","present"),
+           "hours_worked": 0, "marked_by": current_user['id'],
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    # Calculate hours
+    try:
+        from datetime import datetime as dt2
+        login = dt2.strptime(att['login_time'], "%H:%M")
+        logout = dt2.strptime(att['logout_time'], "%H:%M")
+        att['hours_worked'] = round((logout - login).seconds / 3600, 2)
+    except: att['hours_worked'] = 8
+    await db.attendance.insert_one(att); att.pop("_id", None)
+    return {"attendance": att}
+
+@api_router.get("/attendance")
+async def get_attendance(month: str = "", year: str = "", user_id: str = "", current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    query = {}
+    if user_id: query["user_id"] = user_id
+    if month and year: query["date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    records = await db.attendance.find(query, {"_id": 0}).sort("date", -1).to_list(1000)
+    return {"records": records}
+
+# ==================== EMPLOYEE TASK SHEETS ====================
+@api_router.post("/employee-tasks")
+async def create_employee_task(data: dict, current_user: dict = Depends(get_current_user)):
+    task = {"id": f"etask-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id", current_user['id']),
+            "user_name": data.get("user_name", current_user.get('name','')),
+            "title": data.get("title",""), "description": data.get("description",""),
+            "status": data.get("status","pending"), "date": data.get("date", date.today().isoformat()),
+            "completed_at": "", "created_by": current_user['id'],
+            "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.employee_tasks.insert_one(task); task.pop("_id", None)
+    return {"task": task}
+
+@api_router.get("/employee-tasks")
+async def get_employee_tasks(user_id: str = "", month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    query = {}
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        query["user_id"] = current_user['id']
+    elif user_id:
+        query["user_id"] = user_id
+    if month and year: query["date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    tasks = await db.employee_tasks.find(query, {"_id": 0}).sort("date", -1).to_list(500)
+    return {"tasks": tasks}
+
+@api_router.put("/employee-tasks/{tid}")
+async def update_employee_task(tid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    if data.get("status") == "completed": update["completed_at"] = datetime.now(timezone.utc).isoformat()
+    await db.employee_tasks.update_one({"id": tid}, {"$set": update})
+    return {"message": "Task updated"}
+
+# ==================== DIGITAL MARKETING CAMPAIGNS ====================
+@api_router.post("/campaigns")
+async def create_campaign(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']:
+        raise HTTPException(status_code=403)
+    camp = {"id": f"camp-{uuid.uuid4().hex[:8]}", "name": data.get("name",""), "manager": data.get("manager",""),
+            "objective": data.get("objective",""), "budget": data.get("budget",0),
+            "leads_generated": 0, "website_purchases": 0, "conversions": 0,
+            "status": data.get("status","running"),
+            "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.campaigns.insert_one(camp); camp.pop("_id", None)
+    return {"campaign": camp}
+
+@api_router.get("/campaigns")
+async def get_campaigns(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager', 'hr_manager', 'sales_manager', 'district_manager']:
+        raise HTTPException(status_code=403)
+    return {"campaigns": await db.campaigns.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)}
+
+@api_router.put("/campaigns/{cid}")
+async def update_campaign(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']:
+        raise HTTPException(status_code=403)
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    await db.campaigns.update_one({"id": cid}, {"$set": update})
+    return {"message": "Campaign updated"}
+
+@api_router.post("/campaign-leads")
+async def create_campaign_lead(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'digital_marketing_manager']:
+        raise HTTPException(status_code=403)
+    lead = {"id": f"clead-{uuid.uuid4().hex[:8]}", "campaign_id": data.get("campaign_id",""),
+            "name": data.get("name",""), "phone": data.get("phone",""), "email": data.get("email",""),
+            "type": data.get("type","customer"), "department": data.get("department","sales_manager"),
+            "status": data.get("status","new"), "notes": data.get("notes",""),
+            "assigned_to": data.get("assigned_to",""),
+            "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.campaign_leads.insert_one(lead); lead.pop("_id", None)
+    if data.get("campaign_id"):
+        await db.campaigns.update_one({"id": data["campaign_id"]}, {"$inc": {"leads_generated": 1}})
+    return {"lead": lead}
+
+@api_router.get("/campaign-leads")
+async def get_campaign_leads(department: str = "", current_user: dict = Depends(get_current_user)):
+    query = {}
+    if department: query["department"] = department
+    if current_user['role'] == 'sales_manager': query["department"] = {"$in": ["sales_manager", "telecaller"]}
+    elif current_user['role'] == 'district_manager': query["department"] = {"$in": ["district_manager", "agent"]}
+    elif current_user['role'] == 'hr_manager': query["department"] = {"$in": ["hr_manager", "hiring"]}
+    return {"leads": await db.campaign_leads.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)}
+
+# ==================== CONTACTS BOOK ====================
+@api_router.post("/contacts-book")
+async def add_contact(data: dict, current_user: dict = Depends(get_current_user)):
+    contact = {"id": f"cb-{uuid.uuid4().hex[:8]}", "name": data.get("name",""), "phone": data.get("phone",""),
+               "email": data.get("email",""), "category": data.get("category","general"),
+               "company": data.get("company",""), "notes": data.get("notes",""),
+               "created_by": current_user['id'], "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.contacts_book.insert_one(contact); contact.pop("_id", None)
+    return {"contact": contact}
+
+@api_router.get("/contacts-book")
+async def get_contacts_book(category: str = "", current_user: dict = Depends(get_current_user)):
+    query = {}
+    if category: query["category"] = category
+    return {"contacts": await db.contacts_book.find(query, {"_id": 0}).sort("name", 1).to_list(500)}
+
+@api_router.put("/contacts-book/{cid}")
+async def update_contact(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {k: v for k, v in data.items() if k not in ["id", "_id"]}
+    await db.contacts_book.update_one({"id": cid}, {"$set": update})
+    return {"message": "Contact updated"}
+
+# ==================== HIRE APPROVAL ====================
+@api_router.post("/hiring/approve/{cid}")
+async def approve_hire(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager', 'sales_manager', 'district_manager', 'social_media_manager']:
+        raise HTTPException(status_code=403)
+    action = data.get("action", "")
+    candidate = await db.hiring_candidates.find_one({"id": cid}, {"_id": 0})
+    if not candidate: raise HTTPException(status_code=404)
+    if action == "reject":
+        await db.hiring_candidates.update_one({"id": cid}, {"$set": {"status": "rejected"}})
+        return {"message": "Candidate rejected"}
+    if action == "hire":
+        position = candidate.get("position", "telecaller")
+        role_map = {"telecaller": ("telecallers", "tc", "tc123"), "agent": ("agents", "agent", "agent123"),
+                    "telesales": ("telecallers", "tc", "tc123"), "content_developer": ("content_developers", "cd", "cd123"),
+                    "district_manager": ("managers", "mgr", "mgr123"), "sales_manager": ("sales_managers", "sm", "sm123")}
+        coll, prefix, default_pw = role_map.get(position, ("telecallers", "tc", "tc123"))
+        new_id = f"{prefix}-{uuid.uuid4().hex[:6]}"
+        new_user = {"id": new_id, "name": candidate['name'], "email": candidate.get('phone','')+"@celestaglow.com",
+                    "password_hash": hash_password(default_pw), "phone": candidate.get('phone',''),
+                    "salary": 0, "incentive": 0, "commission_earned": 0, "status": "active",
+                    "created_at": datetime.now(timezone.utc).isoformat()}
+        if coll == "agents": new_user.update({"district": "", "area": "", "region_id": "", "inventory": {}, "total_sales": 0})
+        if coll == "telecallers": new_user.update({"total_calls": 0, "conversions": 0, "language": ""})
+        await db[coll].insert_one(new_user)
+        await db.hiring_candidates.update_one({"id": cid}, {"$set": {"status": "hired", "hired_as_id": new_id}})
+        new_user.pop("_id", None); new_user.pop("password_hash", None)
+        return {"message": f"{candidate['name']} hired as {position}", "user": new_user}
+    return {"message": "No action taken"}
+
+# ==================== RELATIONSHIP CALLS TABLE ====================
+@api_router.get("/relationship-calls")
+async def get_relationship_calls(current_user: dict = Depends(get_current_user)):
+    today = date.today().isoformat()
+    role = current_user['role']
+    query = {"$or": [{"next_relationship_date": {"$lte": today, "$ne": ""}}, {"next_repeat_order_date": {"$lte": today, "$ne": ""}}]}
+    if role in ['telecaller', 'agent']: query["assigned_to"] = current_user['id']
+    leads = await db.leads.find(query, {"_id": 0}).to_list(500)
+    rel_calls = [{"id": l['id'], "name": l.get('name',''), "phone": l.get('phone_number',''),
+                  "order_date": l.get('last_order_date',''), "product": l.get('interested_products',''),
+                  "staff": l.get('assigned_to',''), "type": "relationship" if l.get('next_relationship_date','') <= today else "repeat",
+                  "due_date": l.get('next_relationship_date','') or l.get('next_repeat_order_date',''),
+                  "status": "called" if l.get('callback_done') else "pending"} for l in leads]
+    stats = {"pending": len([c for c in rel_calls if c['status']=='pending']),
+             "called": len([c for c in rel_calls if c['status']=='called']),
+             "total": len(rel_calls)}
+    return {"calls": rel_calls, "stats": stats}
+
+@api_router.put("/relationship-calls/{lid}/mark-called")
+async def mark_relationship_called(lid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    update = {"callback_done": True, "updated_at": datetime.now(timezone.utc).isoformat()}
+    if data.get("remarks"): update["customer_remarks"] = data["remarks"]
+    if data.get("ordered"):
+        update["next_repeat_order_date"] = (date.today() + timedelta(days=30)).isoformat()
+        update["next_relationship_date"] = (date.today() + timedelta(days=15)).isoformat()
+    await db.leads.update_one({"id": lid}, {"$set": update})
+    return {"message": "Marked as called"}
+
+# ==================== ALL-USERS ACCESS UPDATE ====================
+@api_router.get("/team-members")
+async def get_team_members(current_user: dict = Depends(get_current_user)):
+    """Get team members based on role hierarchy"""
+    role = current_user['role']
+    members = []
+    if role in ['district_manager', 'assistant_district_manager']:
+        agents = await db.agents.find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+        for a in agents: a['role'] = 'agent'
+        adms = await db.assistant_district_managers.find({}, {"_id": 0, "password_hash": 0}).to_list(50)
+        for a in adms: a['role'] = 'assistant_district_manager'
+        members = agents + adms
+    elif role in ['sales_manager', 'assistant_sales_manager']:
+        tcs = await db.telecallers.find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+        for t in tcs: t['role'] = 'telecaller'
+        asms = await db.assistant_sales_managers.find({}, {"_id": 0, "password_hash": 0}).to_list(50)
+        for a in asms: a['role'] = 'assistant_sales_manager'
+        members = tcs + asms
+    return {"members": members}
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS','*').split(','), allow_methods=["*"], allow_headers=["*"])

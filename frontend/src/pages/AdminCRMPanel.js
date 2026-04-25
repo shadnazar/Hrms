@@ -19,15 +19,17 @@ const ROLE_OPTIONS = [
   {value:"telecaller",label:"Telecaller",endpoint:"/telecallers",fields:["name","email","password","language"]},
   {value:"agent",label:"Agent",endpoint:"/agents",fields:["name","email","password","district","area","region_id"]},
   {value:"district_manager",label:"District Manager",endpoint:"/managers",fields:["name","email","password","region_id"]},
+  {value:"assistant_district_manager",label:"Asst District Manager",endpoint:"/assistant-district-managers",fields:["name","email","password"]},
   {value:"sales_manager",label:"Sales Manager",endpoint:"/sales-managers",fields:["name","email","password"]},
+  {value:"assistant_sales_manager",label:"Asst Sales Manager",endpoint:"/assistant-sales-managers",fields:["name","email","password"]},
   {value:"finance_manager",label:"Finance Manager",endpoint:"/finance-managers",fields:["name","email","password"]},
   {value:"hr_manager",label:"HR Manager",endpoint:"/hr-managers",fields:["name","email","password"]},
   {value:"social_media_manager",label:"Social Media Manager",endpoint:"/social-media-managers",fields:["name","email","password"]},
   {value:"inhouse_telecaller",label:"In-House Telecaller",endpoint:"/inhouse-telecallers",fields:["name","email","password"]},
   {value:"content_strategist",label:"Content Strategist",endpoint:"/content-strategists",fields:["name","email","password"]},
-  {value:"videographer",label:"Videographer",endpoint:"/videographers",fields:["name","email","password"]},
-  {value:"editor",label:"Video Editor",endpoint:"/editors",fields:["name","email","password"]},
-  {value:"graphic_designer",label:"Graphic Designer",endpoint:"/graphic-designers",fields:["name","email","password"]},
+  {value:"content_developer",label:"Content Developer",endpoint:"/content-developers",fields:["name","email","password"]},
+  {value:"inventory_manager",label:"Inventory Manager",endpoint:"/inventory-managers",fields:["name","email","password"]},
+  {value:"digital_marketing_manager",label:"Digital Marketing Manager",endpoint:"/digital-marketing-managers",fields:["name","email","password"]},
 ];
 
 export default function AdminCRMPanel() {

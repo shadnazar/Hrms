@@ -212,6 +212,66 @@ const ROLE_GUIDES = {
     ],
     kpis: ["Shoots completed", "Edits delivered", "Designs created", "Turnaround time", "Revision rate"]
   },
+  assistant_district_manager: {
+    title: "Assistant District Manager",
+    mission: "Support DM by managing assigned agents, creating orders, and monitoring field performance",
+    tasks: [
+      "Monitor assigned agents' daily sales and activities",
+      "Create orders for customers (like an agent)",
+      "Track repeat orders and relationship follow-ups",
+      "Call agents to discuss targets and challenges",
+      "Create tasks for agents with deadlines",
+      "Review pending orders and follow up on delivery",
+      "Report team performance to District Manager",
+      "Request funds for field operations"
+    ],
+    tips: ["Check repeat/relationship tabs daily", "Set weekly targets for agents", "Use call button for quick communication"],
+    kpis: ["Team revenue", "Agent conversion rate", "Order count", "Follow-up completion"]
+  },
+  assistant_sales_manager: {
+    title: "Assistant Sales Manager",
+    mission: "Support SM by managing assigned telecallers and driving call-based conversions",
+    tasks: [
+      "Monitor assigned telecallers' call stats and conversions",
+      "Track repeat orders and relationship calls",
+      "Create tasks and instructions for telecallers",
+      "Review pending orders",
+      "Coach underperforming telecallers",
+      "Report team metrics to Sales Manager",
+      "Request funds for operations"
+    ],
+    tips: ["Review call metrics daily", "Share best practices from top performers", "Set daily call targets"],
+    kpis: ["Team conversion rate", "Calls per day", "Repeat order rate", "Revenue generated"]
+  },
+  inventory_manager: {
+    title: "Inventory Manager",
+    mission: "Manage order fulfillment — ensure orders are packed, shipped, and delivered on time",
+    tasks: [
+      "Review new confirmed orders daily",
+      "Mark orders as shipped with tracking",
+      "Mark orders as delivered (triggers commission)",
+      "Track orders not yet shipped (missing status)",
+      "Coordinate with delivery partners",
+      "Maintain inventory levels",
+      "Report fulfillment metrics to admin"
+    ],
+    tips: ["Ship confirmed orders within 24 hours", "Check 'Not Shipped' count daily — should be zero", "Delivery triggers commission — don't delay"],
+    kpis: ["Ship rate", "Delivery rate", "Turnaround time", "Not-shipped count"]
+  },
+  digital_marketing_manager: {
+    title: "Digital Marketing Manager",
+    mission: "Create campaigns, generate leads, and distribute them to sales/HR departments",
+    tasks: [
+      "Create and manage marketing campaigns",
+      "Track campaign performance (budget, leads, conversions)",
+      "Distribute leads to Sales Manager, District Manager, and HR",
+      "Monitor lead conversion rates by department",
+      "Generate daily and monthly performance reports",
+      "Optimize campaign spend based on results"
+    ],
+    tips: ["Track cost per lead for each campaign", "Route customer leads to SM, hiring leads to HR", "Review conversion rates weekly"],
+    kpis: ["Leads generated", "Cost per lead", "Conversion rate", "Campaign ROI"]
+  },
 };
 
 export default function RoleGuidelines({ role }) {

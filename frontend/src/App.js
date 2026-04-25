@@ -14,6 +14,9 @@ import SocialMediaDashboard from "@/pages/SocialMediaDashboard";
 import InHouseTelecallerDashboard from "@/pages/InHouseTelecallerDashboard";
 import ContentStrategistDashboard from "@/pages/ContentStrategistDashboard";
 import ContentDeveloperDashboard from "@/pages/ContentDeveloperDashboard";
+import AssistantManagerDashboard from "@/pages/AssistantManagerDashboard";
+import InventoryManagerDashboard from "@/pages/InventoryManagerDashboard";
+import DigitalMarketingDashboard from "@/pages/DigitalMarketingDashboard";
 import "@/App.css";
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
@@ -37,16 +40,11 @@ function ProtectedRoute({ children, allowedRoles }) {
 
 function useHideBadge() {
   React.useEffect(() => {
-    const hide = () => {
-      const badge = document.getElementById('emergent-badge');
-      if (badge) badge.remove();
-    };
-    hide();
-    const t = setInterval(hide, 500);
+    const hide = () => { const badge = document.getElementById('emergent-badge'); if (badge) badge.remove(); };
+    hide(); const t = setInterval(hide, 500);
     const obs = new MutationObserver(hide);
     obs.observe(document.body, { childList: true });
     return () => { obs.disconnect(); clearInterval(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
 
@@ -67,6 +65,10 @@ function App() {
         <Route path="/influencer-outreach" element={<ProtectedRoute allowedRoles={["inhouse_telecaller"]}><InHouseTelecallerDashboard /></ProtectedRoute>} />
         <Route path="/content-strategist" element={<ProtectedRoute allowedRoles={["content_strategist"]}><ContentStrategistDashboard /></ProtectedRoute>} />
         <Route path="/content-developer" element={<ProtectedRoute allowedRoles={["content_developer"]}><ContentDeveloperDashboard /></ProtectedRoute>} />
+        <Route path="/assistant-dm" element={<ProtectedRoute allowedRoles={["assistant_district_manager"]}><AssistantManagerDashboard type="district" /></ProtectedRoute>} />
+        <Route path="/assistant-sm" element={<ProtectedRoute allowedRoles={["assistant_sales_manager"]}><AssistantManagerDashboard type="sales" /></ProtectedRoute>} />
+        <Route path="/inventory" element={<ProtectedRoute allowedRoles={["inventory_manager"]}><InventoryManagerDashboard /></ProtectedRoute>} />
+        <Route path="/digital-marketing" element={<ProtectedRoute allowedRoles={["digital_marketing_manager"]}><DigitalMarketingDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
       <Toaster richColors position="top-right" />
