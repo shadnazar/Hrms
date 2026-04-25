@@ -23,9 +23,7 @@ export default function SocialMediaDashboard() {
   const [briefs, setBriefs] = useState([]);
   const [influencerStats, setInfluencerStats] = useState({ total: 0, contacted: 0, responded: 0, converted: 0, product_sent: 0 });
   const [influencerEntries, setInfluencerEntries] = useState([]);
-  const [videographers, setVideographers] = useState([]);
-  const [editors, setEditors] = useState([]);
-  const [designers, setDesigners] = useState([]);
+  const [contentDevs, setContentDevs] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [instructions, setInstructions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +35,7 @@ export default function SocialMediaDashboard() {
   const [expandedPillar, setExpandedPillar] = useState(null);
   const [pillarForm, setPillarForm] = useState({ title: "", description: "" });
   const [scriptForm, setScriptForm] = useState({ pillar_id: "", title: "", script_text: "", priority: "P2" });
-  const [assignForm, setAssignForm] = useState({ videographer_id: "", editor_id: "", designer_id: "" });
+  const [assignForm, setAssignForm] = useState({ content_developer_id: "" });
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_to: "", priority: "medium" });
 
   const fetchData = useCallback(async () => {
@@ -58,9 +56,7 @@ export default function SocialMediaDashboard() {
       try {
         const au = await axios.get(`${API}/all-users`);
         const users = au.data.users || [];
-        setVideographers(users.filter(u => u.role === 'videographer'));
-        setEditors(users.filter(u => u.role === 'editor'));
-        setDesigners(users.filter(u => u.role === 'graphic_designer'));
+        setContentDevs(users.filter(u => u.role === 'content_developer'));
       } catch { /* all-users may fail, fallback to empty */ }
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -145,9 +141,7 @@ export default function SocialMediaDashboard() {
                       {p.description && <p className="text-xs text-[#59615D] mt-2 mb-3">{p.description}</p>}
                       {(p.scripts || []).length === 0 ? <p className="text-xs text-[#59615D] py-2">No scripts yet</p> :
                         <div className="space-y-2">{(p.scripts || []).map(s => {
-                          const vidName = videographers.find(v=>v.id===s.assigned_videographer)?.name;
-                          const edName = editors.find(e=>e.id===s.assigned_editor)?.name;
-                          const desName = designers.find(d=>d.id===s.assigned_designer)?.name;
+                          const devName = contentDevs.find(d=>d.id===s.assigned_to)?.name;
                           return (
                           <div key={s.id} className="bg-[#F9F8F6] rounded-lg p-3">
                             <div className="flex justify-between items-start">
@@ -156,19 +150,22 @@ export default function SocialMediaDashboard() {
                                   <p className="font-medium text-xs">{s.title}</p>
                                   <Badge className={`text-[8px] ${PRIORITY_COLORS[s.priority] || PRIORITY_COLORS.P2}`}>{s.priority}</Badge>
                                   <Badge variant="outline" className="text-[8px] capitalize">{s.status}</Badge>
-                                  {s.post_status && s.post_status !== 'pending' && <Badge className={`text-[8px] ${s.post_status==='posted'?'bg-green-100 text-green-800':'bg-blue-100 text-blue-800'}`}>{s.post_status}</Badge>}
+                                  {s.post_status === 'posted' && <Badge className="bg-green-100 text-green-800 text-[8px]">POSTED</Badge>}
                                 </div>
                                 {s.script_text && <p className="text-[10px] text-[#59615D] line-clamp-2">{s.script_text}</p>}
+                                {devName && <p className="text-[9px] text-[#A66E4E] mt-1">Assigned: {devName}</p>}
                                 <div className="flex flex-wrap gap-1 mt-1">
-                                  {vidName && <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">Video: {vidName} ({s.video_status})</span>}
-                                  {edName && <span className="text-[9px] bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded">Edit: {edName} ({s.edit_status})</span>}
-                                  {desName && <span className="text-[9px] bg-pink-50 text-pink-700 px-1.5 py-0.5 rounded">Design: {desName} ({s.design_status})</span>}
+                                  {s.video_status && s.video_status !== 'pending' && <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">Video: {s.video_status}</span>}
+                                  {s.edit_status && s.edit_status !== 'pending' && <span className="text-[9px] bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded">Edit: {s.edit_status}</span>}
+                                  {s.design_status && s.design_status !== 'pending' && <span className="text-[9px] bg-pink-50 text-pink-700 px-1.5 py-0.5 rounded">Design: {s.design_status}</span>}
                                 </div>
-                                {s.post_link && <a href={s.post_link} target="_blank" rel="noreferrer" className="text-[9px] text-[#3B5249] underline mt-1 inline-block">Post Link</a>}
+                                {s.video_link && <a href={s.video_link} target="_blank" rel="noreferrer" className="text-[9px] text-[#3B5249] underline mt-0.5 inline-block mr-2">Raw Video</a>}
+                                {s.edited_link && <a href={s.edited_link} target="_blank" rel="noreferrer" className="text-[9px] text-[#6B8E6B] underline mt-0.5 inline-block mr-2">Edited</a>}
+                                {s.design_link && <a href={s.design_link} target="_blank" rel="noreferrer" className="text-[9px] text-[#A66E4E] underline mt-0.5 inline-block mr-2">Design</a>}
+                                {s.post_link && <a href={s.post_link} target="_blank" rel="noreferrer" className="text-[9px] text-green-700 underline mt-0.5 inline-block">Live Post</a>}
                               </div>
                               <div className="flex gap-1 ml-2 flex-col">
-                                {s.status === 'draft' && <Button size="sm" className="rounded-full text-[10px] bg-[#3B5249] text-white h-6 px-2" onClick={() => { setSelectedScript(s); setAssignForm({ videographer_id: s.assigned_videographer||"", editor_id: s.assigned_editor||"", designer_id: s.assigned_designer||"" }); setShowAssign(true); }}>Assign</Button>}
-                                {s.status === 'assigned' && s.post_status !== 'posted' && <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 px-2" onClick={() => { const link = prompt("Enter post link (or leave empty):"); updatePostStatus(s.id, 'posted', link||''); }}>Mark Posted</Button>}
+                                {s.status === 'draft' && <Button size="sm" className="rounded-full text-[10px] bg-[#3B5249] text-white h-6 px-2" onClick={() => { setSelectedScript(s); setAssignForm({ content_developer_id: s.assigned_to||"" }); setShowAssign(true); }}>Assign</Button>}
                               </div>
                             </div>
                           </div>);
@@ -255,10 +252,9 @@ export default function SocialMediaDashboard() {
       {/* ASSIGN SCRIPT */}
       <Dialog open={showAssign} onOpenChange={setShowAssign}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Assign: {selectedScript?.title}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label className="text-xs font-medium">Videographer</Label><Select value={assignForm.videographer_id} onValueChange={v => setAssignForm(f => ({ ...f, videographer_id: v }))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select videographer" /></SelectTrigger><SelectContent>{videographers.length === 0 ? <SelectItem value="none" disabled>No videographers found</SelectItem> : videographers.map(v => <SelectItem key={v.id} value={v.id}>{v.name} ({v.email})</SelectItem>)}</SelectContent></Select></div>
-          <div><Label className="text-xs font-medium">Video Editor</Label><Select value={assignForm.editor_id} onValueChange={v => setAssignForm(f => ({ ...f, editor_id: v }))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select editor" /></SelectTrigger><SelectContent>{editors.length === 0 ? <SelectItem value="none" disabled>No editors found</SelectItem> : editors.map(e => <SelectItem key={e.id} value={e.id}>{e.name} ({e.email})</SelectItem>)}</SelectContent></Select></div>
-          <div><Label className="text-xs font-medium">Graphic Designer</Label><Select value={assignForm.designer_id} onValueChange={v => setAssignForm(f => ({ ...f, designer_id: v }))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select designer" /></SelectTrigger><SelectContent>{designers.length === 0 ? <SelectItem value="none" disabled>No designers found</SelectItem> : designers.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.email})</SelectItem>)}</SelectContent></Select></div>
-          <Button onClick={assignScript} className="w-full rounded-full bg-[#3B5249] text-white">Assign to Team</Button>
+          <div><Label className="text-xs font-medium">Content Developer</Label><Select value={assignForm.content_developer_id} onValueChange={v => setAssignForm(f => ({ ...f, content_developer_id: v }))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select content developer" /></SelectTrigger><SelectContent>{contentDevs.length === 0 ? <SelectItem value="none" disabled>No content developers found</SelectItem> : contentDevs.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.email})</SelectItem>)}</SelectContent></Select></div>
+          <p className="text-[10px] text-[#59615D]">This person will handle videography, editing, and design for this script.</p>
+          <Button onClick={assignScript} className="w-full rounded-full bg-[#3B5249] text-white">Assign</Button>
         </div>
       </DialogContent></Dialog>
 
@@ -268,7 +264,7 @@ export default function SocialMediaDashboard() {
           <div><Label className="text-xs">Task Title</Label><Input value={taskForm.title} onChange={e => setTaskForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Create thumbnail for product launch" className="rounded-xl" /></div>
           <div><Label className="text-xs">Description</Label><Textarea value={taskForm.description} onChange={e => setTaskForm(f => ({ ...f, description: e.target.value }))} className="rounded-xl" /></div>
           <div><Label className="text-xs">Assign To</Label><Select value={taskForm.assigned_to} onValueChange={v => setTaskForm(f => ({ ...f, assigned_to: v }))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select team member" /></SelectTrigger><SelectContent>
-            {[...videographers, ...editors, ...designers].map(u => <SelectItem key={u.id} value={u.id}>{u.name} ({u.role?.replace(/_/g, " ")})</SelectItem>)}
+            {contentDevs.map(u => <SelectItem key={u.id} value={u.id}>{u.name} (Content Developer)</SelectItem>)}
           </SelectContent></Select></div>
           <div><Label className="text-xs">Priority</Label><Select value={taskForm.priority} onValueChange={v => setTaskForm(f => ({ ...f, priority: v }))}><SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="high">High</SelectItem><SelectItem value="medium">Medium</SelectItem><SelectItem value="low">Low</SelectItem></SelectContent></Select></div>
           <Button onClick={createTask} className="w-full rounded-full bg-[#3B5249] text-white">Create Task</Button>

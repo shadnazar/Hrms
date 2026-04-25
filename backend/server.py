@@ -95,7 +95,7 @@ ROLE_COLLECTIONS = {
     "telecaller": "telecallers", "agent": "agents", "finance_manager": "finance_managers",
     "hr_manager": "hr_managers", "social_media_manager": "social_media_managers",
     "inhouse_telecaller": "inhouse_telecallers", "content_strategist": "content_strategists",
-    "videographer": "videographers", "editor": "editors", "graphic_designer": "graphic_designers"
+    "content_developer": "content_developers"
 }
 AUTH_COLLECTIONS = {v: k for k, v in ROLE_COLLECTIONS.items()}
 
@@ -152,9 +152,7 @@ SEED_USERS = {
         {"id": "iht-002", "email": "inhouse2@celestaglow.com", "name": "Sneha Raj", "password": "ih123", "total_contacted": 0, "total_followups": 0, "salary": 14000, "incentive": 1500}
     ],
     "content_strategists": [{"id": "cs-001", "email": "contentstrat@celestaglow.com", "name": "Arjun Pillai", "password": "cs123", "salary": 18000, "incentive": 2000}],
-    "videographers": [{"id": "vid-001", "email": "videographer@celestaglow.com", "name": "Arun Mohan", "password": "vid123", "salary": 16000, "incentive": 1500}],
-    "editors": [{"id": "ed-001", "email": "editor@celestaglow.com", "name": "Nisha Rajan", "password": "ed123", "salary": 16000, "incentive": 1500}],
-    "graphic_designers": [{"id": "gd-001", "email": "designer@celestaglow.com", "name": "Kavya Sharma", "password": "gd123", "salary": 16000, "incentive": 1500}]
+    "content_developers": [{"id": "cd-001", "email": "contentdev@celestaglow.com", "name": "Arun Mohan", "password": "cd123", "salary": 18000, "incentive": 2000}]
 }
 
 async def seed_database():
@@ -755,9 +753,7 @@ api_router.add_api_route("/hr-managers", _create_user_factory("hr_managers","hr"
 api_router.add_api_route("/social-media-managers", _create_user_factory("social_media_managers","smm","social123",{}), methods=["POST"])
 api_router.add_api_route("/inhouse-telecallers", _create_user_factory("inhouse_telecallers","iht","ih123",{"total_contacted":0,"total_followups":0}), methods=["POST"])
 api_router.add_api_route("/content-strategists", _create_user_factory("content_strategists","cs","cs123",{}), methods=["POST"])
-api_router.add_api_route("/videographers", _create_user_factory("videographers","vid","vid123",{}), methods=["POST"])
-api_router.add_api_route("/editors", _create_user_factory("editors","ed","ed123",{}), methods=["POST"])
-api_router.add_api_route("/graphic-designers", _create_user_factory("graphic_designers","gd","gd123",{}), methods=["POST"])
+api_router.add_api_route("/content-developers", _create_user_factory("content_developers","cd","cd123",{}), methods=["POST"])
 
 @api_router.post("/hr-team")
 async def create_hr_member(data: dict, current_user: dict = Depends(get_current_user)):
@@ -2221,7 +2217,7 @@ async def create_pillar(data: dict, current_user: dict = Depends(get_current_use
 
 @api_router.get("/content/pillars")
 async def get_pillars(current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist', 'videographer', 'editor']:
+    if current_user['role'] not in ['admin', 'social_media_manager', 'content_strategist', 'content_developer']:
         raise HTTPException(status_code=403)
     pillars = await db.content_pillars.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
     for p in pillars:
@@ -2256,6 +2252,12 @@ async def assign_script(sid: str, data: dict, current_user: dict = Depends(get_c
     if current_user['role'] not in ['admin', 'social_media_manager']:
         raise HTTPException(status_code=403)
     updates = {"status": "assigned", "updated_at": datetime.now(timezone.utc).isoformat()}
+    if data.get("content_developer_id"):
+        updates["assigned_to"] = data["content_developer_id"]
+        updates["video_status"] = "assigned"
+        updates["edit_status"] = "pending"
+        updates["design_status"] = "pending"
+    # Legacy support
     if data.get("videographer_id"):
         updates["assigned_videographer"] = data["videographer_id"]
         updates["video_status"] = "assigned"
@@ -2272,7 +2274,9 @@ async def assign_script(sid: str, data: dict, current_user: dict = Depends(get_c
 async def get_my_content_tasks(current_user: dict = Depends(get_current_user)):
     role = current_user['role']
     uid = current_user['id']
-    if role == 'videographer':
+    if role == 'content_developer':
+        tasks = await db.content_scripts.find({"$or": [{"assigned_to": uid}, {"assigned_videographer": uid}, {"assigned_editor": uid}, {"assigned_designer": uid}]}, {"_id": 0}).sort("priority", 1).to_list(100)
+    elif role == 'videographer':
         tasks = await db.content_scripts.find({"assigned_videographer": uid}, {"_id": 0}).sort("priority", 1).to_list(100)
     elif role == 'editor':
         tasks = await db.content_scripts.find({"assigned_editor": uid}, {"_id": 0}).sort("priority", 1).to_list(100)

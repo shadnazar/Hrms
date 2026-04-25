@@ -13,9 +13,7 @@ import HRManagerDashboard from "@/pages/HRManagerDashboard";
 import SocialMediaDashboard from "@/pages/SocialMediaDashboard";
 import InHouseTelecallerDashboard from "@/pages/InHouseTelecallerDashboard";
 import ContentStrategistDashboard from "@/pages/ContentStrategistDashboard";
-import VideographerDashboard from "@/pages/VideographerDashboard";
-import EditorDashboard from "@/pages/EditorDashboard";
-import GraphicDesignerDashboard from "@/pages/GraphicDesignerDashboard";
+import ContentDeveloperDashboard from "@/pages/ContentDeveloperDashboard";
 import "@/App.css";
 
 axios.defaults.baseURL = process.env.REACT_APP_BACKEND_URL;
@@ -68,9 +66,7 @@ function App() {
         <Route path="/social-media" element={<ProtectedRoute allowedRoles={["social_media_manager"]}><SocialMediaDashboard /></ProtectedRoute>} />
         <Route path="/influencer-outreach" element={<ProtectedRoute allowedRoles={["inhouse_telecaller"]}><InHouseTelecallerDashboard /></ProtectedRoute>} />
         <Route path="/content-strategist" element={<ProtectedRoute allowedRoles={["content_strategist"]}><ContentStrategistDashboard /></ProtectedRoute>} />
-        <Route path="/videographer" element={<ProtectedRoute allowedRoles={["videographer"]}><VideographerDashboard /></ProtectedRoute>} />
-        <Route path="/editor" element={<ProtectedRoute allowedRoles={["editor"]}><EditorDashboard /></ProtectedRoute>} />
-        <Route path="/graphic-designer" element={<ProtectedRoute allowedRoles={["graphic_designer"]}><GraphicDesignerDashboard /></ProtectedRoute>} />
+        <Route path="/content-developer" element={<ProtectedRoute allowedRoles={["content_developer"]}><ContentDeveloperDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
       <Toaster richColors position="top-right" />

@@ -188,42 +188,30 @@ const ROLE_GUIDES = {
     ],
     kpis: ["Briefs created", "Content completion rate", "Production timeline adherence"]
   },
-  videographer: {
-    title: "Videographer",
-    mission: "Shoot high-quality video content based on assigned briefs and scripts",
+  content_developer: {
+    title: "Content Developer",
+    mission: "Handle all content production — videography, video editing, and graphic design for brand content",
     tasks: [
-      "Review assigned briefs and scripts before shoots",
-      "Plan shoot locations, lighting, and setup",
-      "Record video content as per brief requirements",
-      "Upload raw footage links promptly after shooting",
-      "Communicate shoot status and any blockers to Social Media Manager",
-      "Maintain equipment and ensure quality standards"
+      "Review assigned scripts and briefs from Social Media Manager",
+      "Plan and execute video shoots (lighting, angles, setup)",
+      "Edit raw footage — cuts, transitions, graphics, audio mixing",
+      "Create graphic designs (thumbnails, posts, stories, ads)",
+      "Upload raw video links to Google Drive after shooting",
+      "Upload edited video links for SM review",
+      "Upload graphic design files for approval",
+      "Mark content as 'Posted' with the live post link after publishing",
+      "Maintain brand guidelines across all content (logo, colors, fonts)",
+      "Communicate shoot/edit status and blockers to SM"
     ],
     tips: [
-      "Read the full script and brief before every shoot",
-      "Upload footage same day — don't let it pile up",
-      "Shoot multiple takes for important scenes — editor needs options"
+      "Prioritize P1 tasks — these are time-sensitive (launches, festivals)",
+      "Read the full script before every shoot for context",
+      "Shoot multiple takes — gives more editing options",
+      "Keep edits punchy for social media — short-form performs better",
+      "Upload same day — don't let tasks pile up"
     ],
-    kpis: ["Shoots completed", "Upload turnaround time", "Quality score"]
+    kpis: ["Shoots completed", "Edits delivered", "Designs created", "Turnaround time", "Revision rate"]
   },
-  editor: {
-    title: "Video Editor",
-    mission: "Edit raw footage into polished, brand-aligned content ready for publishing",
-    tasks: [
-      "Download raw footage from videographer's links",
-      "Edit videos per brief requirements — cuts, transitions, graphics, audio",
-      "Upload final edited video links for review",
-      "Apply brand guidelines — logo, colors, fonts consistently",
-      "Make revisions based on Social Media Manager feedback",
-      "Maintain organized file structure for all projects"
-    ],
-    tips: [
-      "Prioritize P1 briefs — these are time-sensitive",
-      "Watch the brief script while editing for context",
-      "Keep edits punchy — short-form content performs better on social media"
-    ],
-    kpis: ["Edits completed", "Revision rate", "Turnaround time"]
-  }
 };
 
 export default function RoleGuidelines({ role }) {
