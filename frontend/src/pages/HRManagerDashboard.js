@@ -278,7 +278,7 @@ export default function HRManagerDashboard() {
             {hiringCandidates.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No candidates</p>:
             <div className="space-y-2">{hiringCandidates.map(c=>(
               <div key={c.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
-                <div><p className="font-medium text-xs">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></p><p className="text-[10px] text-[#59615D]">{c.phone} | {c.location} | {c.experience}</p></div>
+                <div><span className="font-medium text-xs">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></span><p className="text-[10px] text-[#59615D]">{c.phone} | {c.location} | {c.experience}</p></div>
                 <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='hired'?'bg-green-100 text-green-800':c.status==='rejected'?'bg-red-100 text-red-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
                   {c.status==='selected'&&<><Button size="sm" className="rounded-full text-[9px] bg-[#6B8E6B] text-white h-6" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success("Hired!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}}>Hire</Button><Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 text-red-500" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"reject"});toast.success("Rejected");fetchData();}catch{toast.error("Failed");}}}>Reject</Button></>}
                 </div>
