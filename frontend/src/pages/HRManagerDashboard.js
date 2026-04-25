@@ -29,6 +29,9 @@ export default function HRManagerDashboard() {
   const [allUsers, setAllUsers] = useState([]);
   const [advances, setAdvances] = useState([]);
   const [communications, setCommunications] = useState([]);
+  const [attendance, setAttendance] = useState([]);
+  const [hiringCandidates, setHiringCandidates] = useState([]);
+  const [employeeTasks, setEmployeeTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payrollMonth, setPayrollMonth] = useState((new Date().getMonth()+1).toString());
   const [payrollYear, setPayrollYear] = useState(new Date().getFullYear().toString());
@@ -37,8 +40,12 @@ export default function HRManagerDashboard() {
   const [showEmail, setShowEmail] = useState(false);
   const [showBulkEmail, setShowBulkEmail] = useState(false);
   const [showEditSalary, setShowEditSalary] = useState(false);
+  const [showAttendance, setShowAttendance] = useState(false);
+  const [showDocument, setShowDocument] = useState(false);
   const [selectedEmp, setSelectedEmp] = useState(null);
   const [salaryForm, setSalaryForm] = useState({salary:0,incentive:0});
+  const [attForm, setAttForm] = useState({user_id:"",user_name:"",date:"",login_time:"09:30",logout_time:"18:00",status:"present"});
+  const [docTemplate, setDocTemplate] = useState("");
   const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,incentive:0,bonus:0,deductions:0,advance_deductions:0,commission:0,working_days:0,total_working_days:30});
   const [advForm, setAdvForm] = useState({user_id:"",user_name:"",user_role:"",amount:0,type:"advance",reason:"",method:"cash"});
   const [emailForm, setEmailForm] = useState({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",salary:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:""});
@@ -54,14 +61,19 @@ export default function HRManagerDashboard() {
       setEmployees(emp.data.employees); setPayroll(pr.data.payroll);
       setLeaves(lv.data.leaves); setComplaints(cp.data.complaints);
       setCallLogs(cl.data.call_logs); setDailyGoals(dg.data.goals);
-      try { const [cs, au, adv, cm] = await Promise.all([
+      try { const [cs, au, adv, cm, att, hire, et] = await Promise.all([
         axios.get(`${API}/commissions/summary`).catch(()=>({data:{agents:[]}})),
         axios.get(`${API}/all-users`).catch(()=>({data:{users:[]}})),
         axios.get(`${API}/advances`).catch(()=>({data:{advances:[]}})),
-        axios.get(`${API}/hr/communications`).catch(()=>({data:{communications:[]}}))
+        axios.get(`${API}/hr/communications`).catch(()=>({data:{communications:[]}})),
+        axios.get(`${API}/attendance`).catch(()=>({data:{records:[]}})),
+        axios.get(`${API}/hiring/candidates`).catch(()=>({data:{entries:[]}})),
+        axios.get(`${API}/employee-tasks`).catch(()=>({data:{tasks:[]}}))
       ]);
         setCommSummary(cs.data); setAllUsers(au.data.users||[]);
         setAdvances(adv.data.advances||[]); setCommunications(cm.data.communications||[]);
+        setAttendance(att.data.records||[]); setHiringCandidates(hire.data.entries||[]);
+        setEmployeeTasks(et.data.tasks||[]);
       } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -171,7 +183,7 @@ export default function HRManagerDashboard() {
 
         <Tabs defaultValue="employees" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"complaints",l:"Complaints"},{v:"communication",l:"Communication"},{v:"monitoring",l:"Activity"}].map(t => (
+            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"hiring",l:"Hiring"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`hr-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -244,6 +256,71 @@ export default function HRManagerDashboard() {
                 <div className="text-right"><p className="font-heading font-semibold text-[#3B5249]">Total: Rs.{a.total}</p><p className="text-[10px]">Week: Rs.{a.weekly} | Month: Rs.{a.monthly}</p></div>
               </div>
             ))}</div>}
+          </div></TabsContent>
+
+          {/* ATTENDANCE */}
+          <TabsContent value="attendance"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Attendance</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setAttForm({user_id:"",user_name:"",date:new Date().toISOString().slice(0,10),login_time:"09:30",logout_time:"18:00",status:"present"});setShowAttendance(true);}} data-testid="mark-attendance-btn"><Plus className="w-3 h-3 mr-1"/>Mark Attendance</Button></div>
+            {attendance.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No records</p> :
+            <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Date","Login","Logout","Hours","Status"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+            <tbody>{attendance.slice(0,50).map(a=>(<tr key={a.id} className="border-b border-[#E5E3DB]"><td className="p-2 font-medium">{a.user_name}</td><td className="p-2">{a.date}</td><td className="p-2">{a.login_time}</td><td className="p-2">{a.logout_time}</td><td className="p-2">{a.hours_worked}h</td><td className="p-2"><Badge className={`text-[8px] ${a.status==='present'?'bg-green-100 text-green-800':a.status==='half_day'?'bg-yellow-100 text-yellow-800':'bg-red-100 text-red-800'}`}>{a.status}</Badge></td></tr>))}</tbody></table></div>}
+          </div></TabsContent>
+
+          {/* HIRING */}
+          <TabsContent value="hiring"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Hiring Pipeline ({hiringCandidates.length})</h3>
+            <div className="grid grid-cols-5 gap-2 mb-4">
+              {["contacted","interested","interviewed","selected","hired"].map(s=>{const c=hiringCandidates.filter(h=>h.status===s).length;return(
+                <div key={s} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">{s}</p><p className="font-heading text-sm font-bold">{c}</p></div>
+              );})}
+            </div>
+            {hiringCandidates.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No candidates</p>:
+            <div className="space-y-2">{hiringCandidates.map(c=>(
+              <div key={c.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
+                <div><p className="font-medium text-xs">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></p><p className="text-[10px] text-[#59615D]">{c.phone} | {c.location} | {c.experience}</p></div>
+                <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='hired'?'bg-green-100 text-green-800':c.status==='rejected'?'bg-red-100 text-red-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
+                  {c.status==='selected'&&<><Button size="sm" className="rounded-full text-[9px] bg-[#6B8E6B] text-white h-6" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success("Hired!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}}>Hire</Button><Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 text-red-500" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"reject"});toast.success("Rejected");fetchData();}catch{toast.error("Failed");}}}>Reject</Button></>}
+                </div>
+              </div>
+            ))}</div>}
+          </div></TabsContent>
+
+          {/* DOCUMENTS */}
+          <TabsContent value="documents"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">HR Document Templates</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+              {[{t:"welcome",l:"Welcome Letter"},{t:"offer",l:"Offer Letter"},{t:"employment",l:"Employment Letter"},{t:"agreement",l:"Agreement"},{t:"termination",l:"Termination"},{t:"warning",l:"Warning"},{t:"relieving",l:"Relieving Letter"},{t:"experience",l:"Experience Certificate"}].map(d=>(
+                <button key={d.t} onClick={()=>{setDocTemplate(d.t);setEmailForm(f=>({...f,template:d.t}));setShowEmail(true);}} className="bg-[#F9F8F6] rounded-xl p-4 text-center hover:shadow-md transition-all border border-transparent hover:border-[#E5E3DB]">
+                  <FileText className="w-5 h-5 mx-auto mb-1 text-[#3B5249]"/><p className="text-[10px] font-medium">{d.l}</p>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-[#59615D]">Click a template to generate and send via email. Auto-fills with employee details.</p>
+            <div className="mt-3 bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">
+              <p className="font-medium mb-1">Employment Terms (Auto-included):</p>
+              <p>Work Hours: 9:30 AM - 6:00 PM (30-min lunch)</p>
+              <p>Notice Period: 30 days</p>
+              <p>Company policies as per employee handbook</p>
+            </div>
+          </div></TabsContent>
+
+          {/* TASK SHEETS */}
+          <TabsContent value="tasksheets"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <h3 className="font-heading text-lg font-medium mb-4">Employee Task Sheets</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {(allUsers.length>0?allUsers:employees).filter(u=>u.role!=='admin').map(u=>{
+                const userTasks = employeeTasks.filter(t=>t.user_id===u.id);
+                const completed = userTasks.filter(t=>t.status==='completed').length;
+                return(
+                  <div key={u.id} className="border border-[#E5E3DB] rounded-xl p-3">
+                    <div className="flex justify-between items-start mb-2"><div><p className="font-medium text-xs">{u.name}</p><Badge variant="outline" className="text-[8px] capitalize">{u.role?.replace(/_/g," ")}</Badge></div><p className="text-[10px] text-[#6B8E6B]">{completed}/{userTasks.length} done</p></div>
+                    {userTasks.length>0&&<div className="w-full bg-[#E5E3DB] rounded-full h-1 mb-2"><div className="bg-[#3B5249] h-1 rounded-full" style={{width:`${userTasks.length?Math.round(completed/userTasks.length*100):0}%`}}/></div>}
+                    <div className="space-y-1 max-h-24 overflow-y-auto">{userTasks.slice(0,5).map(t=>(<div key={t.id} className="flex justify-between text-[10px]"><span>{t.title}</span><Badge className={`text-[7px] ${t.status==='completed'?'bg-green-100 text-green-800':'bg-yellow-100 text-yellow-800'}`}>{t.status}</Badge></div>))}</div>
+                  </div>
+                );
+              })}
+            </div>
           </div></TabsContent>
 
           {/* LEAVES */}
@@ -390,6 +467,17 @@ export default function HRManagerDashboard() {
           <div><Label className="text-xs">Monthly Salary (Rs.)</Label><Input type="number" value={salaryForm.salary} onChange={e=>setSalaryForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
           <div><Label className="text-xs">Monthly Incentive (Rs.)</Label><Input type="number" value={salaryForm.incentive} onChange={e=>setSalaryForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
           <Button onClick={handleEditSalary} className="w-full rounded-full bg-[#3B5249] text-white">Update Salary</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* MARK ATTENDANCE */}
+      <Dialog open={showAttendance} onOpenChange={setShowAttendance}><DialogContent className="rounded-2xl"><DialogHeader><DialogTitle className="font-heading">Mark Attendance</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label className="text-xs">Employee</Label><Select value={attForm.user_id} onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);setAttForm(f=>({...f,user_id:v,user_name:u?.name||""}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=="admin").map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.role?.replace(/_/g," ")})</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs">Date</Label><Input type="date" value={attForm.date} onChange={e=>setAttForm(f=>({...f,date:e.target.value}))} className="rounded-xl"/></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Login Time</Label><Input type="time" value={attForm.login_time} onChange={e=>setAttForm(f=>({...f,login_time:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Logout Time</Label><Input type="time" value={attForm.logout_time} onChange={e=>setAttForm(f=>({...f,logout_time:e.target.value}))} className="rounded-xl"/></div></div>
+          <div><Label className="text-xs">Status</Label><Select value={attForm.status} onValueChange={v=>setAttForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="present">Present</SelectItem><SelectItem value="half_day">Half Day</SelectItem><SelectItem value="absent">Absent</SelectItem><SelectItem value="leave">On Leave</SelectItem></SelectContent></Select></div>
+          <Button onClick={async()=>{if(!attForm.user_id)return toast.error("Select employee");try{await axios.post(`${API}/attendance`,attForm);toast.success("Attendance marked!");setShowAttendance(false);fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Mark Attendance</Button>
         </div>
       </DialogContent></Dialog>
     </div>
