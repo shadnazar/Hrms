@@ -37,6 +37,17 @@ export default function HRManagerDashboard() {
   const [employeeTasks, setEmployeeTasks] = useState([]);
   const [birthdays, setBirthdays] = useState({today:[],upcoming:[]});
   const [resignations, setResignations] = useState([]);
+  const [hrCalls, setHrCalls] = useState([]);
+  const [hrCallToday, setHrCallToday] = useState(0);
+  const [forwardManagers, setForwardManagers] = useState({sales_managers:[],district_managers:[]});
+  const [showAddCandidate, setShowAddCandidate] = useState(false);
+  const [showHRCall, setShowHRCall] = useState(false);
+  const [showForward, setShowForward] = useState(false);
+  const [editingCandidate, setEditingCandidate] = useState(null);
+  const [forwardingCandidate, setForwardingCandidate] = useState(null);
+  const [candidateForm, setCandidateForm] = useState({name:"",phone:"",email:"",position:"telecaller",location:"",experience:"",qualification:"",skills:"",expected_salary:0,interview_date:"",interview_notes:"",source:"direct",status:"contacted",notes:""});
+  const [hrCallForm, setHrCallForm] = useState({contact_name:"",phone:"",purpose:"candidate_followup",linked_candidate_id:"",duration_min:0,outcome:"contacted",next_action:"",next_action_date:"",notes:""});
+  const [forwardForm, setForwardForm] = useState({target_user_id:"",target_role:"sales_manager",status:"interviewed"});
   const [loading, setLoading] = useState(true);
   const [payrollMonth, setPayrollMonth] = useState((new Date().getMonth()+1).toString());
   const [payrollYear, setPayrollYear] = useState(new Date().getFullYear().toString());
@@ -88,6 +99,14 @@ export default function HRManagerDashboard() {
           axios.get(`${API}/resignations`).catch(()=>({data:{resignations:[]}}))
         ]);
         setBirthdays(bd.data); setResignations(rg.data.resignations||[]);
+      } catch {}
+      try {
+        const [hc, mgrs] = await Promise.all([
+          axios.get(`${API}/hr/call-logs`).catch(()=>({data:{call_logs:[],today_count:0}})),
+          axios.get(`${API}/hr/managers-for-forwarding`).catch(()=>({data:{sales_managers:[],district_managers:[]}}))
+        ]);
+        setHrCalls(hc.data.call_logs||[]); setHrCallToday(hc.data.today_count||0);
+        setForwardManagers(mgrs.data);
       } catch {}
     } catch (err) { console.error(err); }
     setLoading(false);
@@ -202,7 +221,7 @@ export default function HRManagerDashboard() {
 
         <Tabs defaultValue="employees" className="space-y-4">
           <TabsList className="bg-white border border-[#E5E3DB] rounded-full p-1 h-auto flex-wrap gap-0.5">
-            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"birthdays",l:"Birthdays"},{v:"resignations",l:"Resignations"},{v:"complaints",l:`Complaints (${complaints.filter(c=>c.status!=='resolved').length})`},{v:"hiring",l:"Hiring"},{v:"calllogs",l:"Call Logs"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
+            {[{v:"employees",l:"Employees"},{v:"payroll",l:"Payroll"},{v:"attendance",l:"Attendance"},{v:"advances",l:"Advances"},{v:"commissions",l:"Commissions"},{v:"leaves",l:"Leaves"},{v:"birthdays",l:"Birthdays"},{v:"resignations",l:"Resignations"},{v:"complaints",l:`Complaints (${complaints.filter(c=>c.status!=='resolved').length})`},{v:"hiring",l:`Hiring (${hiringCandidates.filter(c=>c.status!=='hired'&&c.status!=='rejected').length})`},{v:"hrcalls",l:`My Calls (${hrCallToday})`},{v:"calllogs",l:"All Call Logs"},{v:"documents",l:"Documents"},{v:"tasksheets",l:"Task Sheets"},{v:"communication",l:"Comm."},{v:"monitoring",l:"Activity"}].map(t => (
               <TabsTrigger key={t.v} value={t.v} className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid={`hr-tab-${t.v}`}>{t.l}</TabsTrigger>
             ))}
           </TabsList>
@@ -293,28 +312,73 @@ export default function HRManagerDashboard() {
             <tbody>{attendance.slice(0,50).map(a=>(<tr key={a.id} className="border-b border-[#E5E3DB]"><td className="p-2 font-medium">{a.user_name}</td><td className="p-2">{a.date}</td><td className="p-2">{a.login_time}</td><td className="p-2">{a.logout_time||'-'}</td><td className="p-2">{a.hours_worked||0}h</td><td className="p-2"><Badge className={`text-[8px] ${a.status==='present'?'bg-green-100 text-green-800':a.status==='half_day'?'bg-yellow-100 text-yellow-800':'bg-red-100 text-red-800'}`}>{a.status}</Badge></td></tr>))}</tbody></table></div>}
           </div></TabsContent>
 
-          {/* HIRING */}
+          {/* HIRING — Full feature: add, edit, forward, hire/reject */}
           <TabsContent value="hiring"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Hiring Pipeline ({hiringCandidates.length})</h3>
-            <div className="grid grid-cols-5 gap-2 mb-4">
-              {["contacted","interested","interviewed","selected","hired"].map(s=>{const c=hiringCandidates.filter(h=>h.status===s).length;return(
-                <div key={s} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">{s}</p><p className="font-heading text-sm font-bold">{c}</p></div>
-              );})}
+            <div className="flex justify-between mb-3"><h3 className="font-heading text-lg font-medium">Hiring Pipeline ({hiringCandidates.length})</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setEditingCandidate(null);setCandidateForm({name:"",phone:"",email:"",position:"telecaller",location:"",experience:"",qualification:"",skills:"",expected_salary:0,interview_date:"",interview_notes:"",source:"direct",status:"contacted",notes:""});setShowAddCandidate(true);}} data-testid="hr-add-candidate-btn">+ Add Candidate</Button>
             </div>
-            {hiringCandidates.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No candidates</p>:
-            <div className="space-y-2">{hiringCandidates.map(c=>(
-              <div key={c.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center">
-                <div><span className="font-medium text-xs">{c.name} <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge></span><p className="text-[10px] text-[#59615D]">{c.phone} | {c.location} | {c.experience}</p></div>
-                <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='hired'?'bg-green-100 text-green-800':c.status==='rejected'?'bg-red-100 text-red-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
-                  {c.status==='selected'&&<><Button size="sm" className="rounded-full text-[9px] bg-[#6B8E6B] text-white h-6" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success("Hired!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}}>Hire</Button><Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 text-red-500" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"reject"});toast.success("Rejected");fetchData();}catch{toast.error("Failed");}}}>Reject</Button></>}
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4">
+              {[{l:"Total",v:hiringCandidates.length},{l:"Contacted",v:hiringCandidates.filter(c=>c.status==='contacted').length},{l:"Interested",v:hiringCandidates.filter(c=>c.status==='interested').length},{l:"Interviewed",v:hiringCandidates.filter(c=>c.status==='interviewed').length},{l:"Selected",v:hiringCandidates.filter(c=>c.status==='selected').length},{l:"Forwarded",v:hiringCandidates.filter(c=>c.forwarded_to).length}].map(s=>(
+                <div key={s.l} className="bg-[#F9F8F6] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">{s.l}</p><p className="font-heading text-lg font-bold">{s.v}</p></div>
+              ))}
+            </div>
+            {hiringCandidates.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No candidates yet</p>:
+            <div className="space-y-2" data-testid="hr-hiring-list">{hiringCandidates.map(c=>(
+              <div key={c.id} className="border border-[#E5E3DB] rounded-xl p-3" data-testid={`hr-cand-${c.id}`}>
+                <div className="flex justify-between items-start gap-2 flex-wrap">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap"><p className="font-medium text-sm">{c.name}</p>
+                      <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge>
+                      <Badge className={`text-[8px] ${c.status==='hired'?'bg-green-100 text-green-800':c.status==='rejected'?'bg-red-100 text-red-800':c.status==='selected'?'bg-blue-100 text-blue-800':c.status==='interviewed'?'bg-purple-100 text-purple-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
+                      {c.forwarded_to && <Badge className="text-[8px] bg-pink-100 text-pink-800">→ {c.forwarded_to_name}</Badge>}
+                    </div>
+                    <p className="text-[10px] text-[#59615D] mt-1">📞 <a href={`tel:${c.phone}`} className="text-[#3B5249] underline">{c.phone}</a> {c.email&&`✉ ${c.email}`} {c.location&&`📍 ${c.location}`}</p>
+                    {(c.experience||c.qualification||c.skills) && <p className="text-[10px] text-[#59615D]">{c.experience&&`Exp: ${c.experience}`}{c.qualification&&` | ${c.qualification}`}{c.skills&&` | Skills: ${c.skills}`}</p>}
+                    {c.expected_salary>0 && <p className="text-[10px] text-[#A66E4E]">Expected: Rs.{c.expected_salary}/mo</p>}
+                    {c.interview_date && <p className="text-[10px] text-blue-700">📅 Interview: {c.interview_date}</p>}
+                    {c.notes && <p className="text-[10px] text-[#59615D] italic mt-0.5">"{c.notes}"</p>}
+                  </div>
+                  <div className="flex flex-col gap-1 items-end">
+                    <Select value={c.status} onValueChange={async(v)=>{try{await axios.put(`${API}/hiring/candidates/${c.id}`,{status:v});toast.success("Updated");fetchData();}catch{toast.error("Failed");}}}>
+                      <SelectTrigger className="h-6 w-28 text-[9px] rounded-full" data-testid={`status-${c.id}`}><SelectValue/></SelectTrigger>
+                      <SelectContent>{["contacted","interested","interviewed","selected","rejected"].map(s=><SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6" onClick={()=>{setHrCallForm(f=>({...f,contact_name:c.name,phone:c.phone,linked_candidate_id:c.id,purpose:"candidate_followup"}));setShowHRCall(true);}} data-testid={`call-${c.id}`}><Phone className="w-2.5 h-2.5 mr-1"/>Log Call</Button>
+                      <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6" onClick={()=>{setEditingCandidate(c);setCandidateForm({name:c.name,phone:c.phone,email:c.email||"",position:c.position,location:c.location||"",experience:c.experience||"",qualification:c.qualification||"",skills:c.skills||"",expected_salary:c.expected_salary||0,interview_date:c.interview_date||"",interview_notes:c.interview_notes||"",source:c.source||"direct",status:c.status,notes:c.notes||""});setShowAddCandidate(true);}} data-testid={`edit-${c.id}`}>Edit</Button>
+                      <Button size="sm" className="rounded-full text-[9px] h-6 bg-pink-600 text-white" onClick={()=>{setForwardingCandidate(c);setForwardForm({target_user_id:"",target_role:c.position==='agent'?'district_manager':'sales_manager',status:c.status==='contacted'?'interviewed':c.status});setShowForward(true);}} data-testid={`forward-${c.id}`}>Forward</Button>
+                    </div>
+                    {(c.status==='selected'||c.status==='interviewed') && <Button size="sm" className="rounded-full text-[9px] h-6 bg-[#6B8E6B] text-white" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success("Hired!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`hire-${c.id}`}>Hire ✓</Button>}
+                  </div>
                 </div>
               </div>
             ))}</div>}
           </div></TabsContent>
 
+          {/* HR CALL LOGS — HR's own calls */}
+          <TabsContent value="hrcalls"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+            <div className="flex justify-between mb-3"><h3 className="font-heading text-lg font-medium">My HR Calls ({hrCalls.length} total | Today: {hrCallToday})</h3>
+              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setHrCallForm({contact_name:"",phone:"",purpose:"candidate_followup",linked_candidate_id:"",duration_min:0,outcome:"contacted",next_action:"",next_action_date:"",notes:""});setShowHRCall(true);}} data-testid="hr-log-call-btn"><Phone className="w-3 h-3 mr-1"/>Log Call</Button>
+            </div>
+            {hrCalls.length===0?<p className="text-center py-6 text-[#59615D] text-sm">No calls logged. Use "Log Call" or click 📞 next to a candidate.</p>:
+              <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Date","Contact","Phone","Purpose","Outcome","Duration","Next Action","Notes"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{hrCalls.map(l=>(
+                  <tr key={l.id} className="border-b border-[#E5E3DB]" data-testid={`hrcall-${l.id}`}>
+                    <td className="p-2">{l.call_date}</td>
+                    <td className="p-2 font-medium">{l.contact_name}</td>
+                    <td className="p-2"><a href={`tel:${l.phone}`} className="text-[#3B5249] underline">{l.phone}</a></td>
+                    <td className="p-2"><Badge variant="outline" className="text-[8px] capitalize">{(l.purpose||"").replace(/_/g," ")}</Badge></td>
+                    <td className="p-2"><Badge className={`text-[8px] capitalize ${l.outcome==='accepted_offer'||l.outcome==='scheduled_interview'?'bg-green-100 text-green-800':l.outcome==='rejected_offer'?'bg-red-100 text-red-800':'bg-yellow-100 text-yellow-800'}`}>{(l.outcome||"").replace(/_/g," ")}</Badge></td>
+                    <td className="p-2">{l.duration_min}min</td>
+                    <td className="p-2 text-[10px]">{l.next_action} {l.next_action_date&&`(${l.next_action_date})`}</td>
+                    <td className="p-2 text-[10px]">{(l.notes||"").slice(0,50)}</td>
+                  </tr>
+                ))}</tbody></table></div>}
+          </div></TabsContent>
+
           {/* CALL LOGS UNIFIED */}
           <TabsContent value="calllogs"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">All Call Logs (Telecaller + Agent + In-House)</h3>
+            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">All Call Logs (Telecaller + Agent + In-House + HR)</h3>
               <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={async()=>{try{const r=await axios.get(`${API}/call-logs/all`); setCallLogs(r.data.call_logs||[]); toast.success(`Loaded ${r.data.call_logs?.length||0} logs`);}catch{toast.error("Failed");}}}>Refresh</Button>
             </div>
             {callLogs.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No call logs. Click Refresh to fetch all.</p> :
@@ -542,6 +606,74 @@ export default function HRManagerDashboard() {
           <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Login Time</Label><Input type="time" value={attForm.login_time} onChange={e=>setAttForm(f=>({...f,login_time:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Logout Time</Label><Input type="time" value={attForm.logout_time} onChange={e=>setAttForm(f=>({...f,logout_time:e.target.value}))} className="rounded-xl"/></div></div>
           <div><Label className="text-xs">Status</Label><Select value={attForm.status} onValueChange={v=>setAttForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="present">Present</SelectItem><SelectItem value="half_day">Half Day</SelectItem><SelectItem value="absent">Absent</SelectItem><SelectItem value="leave">On Leave</SelectItem></SelectContent></Select></div>
           <Button onClick={async()=>{if(!attForm.user_id)return toast.error("Select employee");try{await axios.post(`${API}/attendance`,attForm);toast.success("Attendance marked!");setShowAttendance(false);fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white">Mark Attendance</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* HIRING: Add/Edit Candidate Dialog */}
+      <Dialog open={showAddCandidate} onOpenChange={setShowAddCandidate}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="hr-candidate-dialog"><DialogHeader><DialogTitle className="font-heading">{editingCandidate ? "Edit Candidate" : "Add Candidate"}</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Full Name *" value={candidateForm.name} onChange={e=>setCandidateForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="cand-name-input"/>
+            <Input placeholder="Phone *" value={candidateForm.phone} onChange={e=>setCandidateForm(f=>({...f,phone:e.target.value}))} className="rounded-xl" data-testid="cand-phone-input"/>
+          </div>
+          <Input placeholder="Email" value={candidateForm.email} onChange={e=>setCandidateForm(f=>({...f,email:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={candidateForm.position} onValueChange={v=>setCandidateForm(f=>({...f,position:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["telecaller","telesales","agent","content_developer","sales_manager","district_manager","social_media_manager","inhouse_telecaller","inventory_manager"].map(p=><SelectItem key={p} value={p} className="capitalize">{p.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select>
+            <Input placeholder="Location" value={candidateForm.location} onChange={e=>setCandidateForm(f=>({...f,location:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Experience (e.g., 2 yrs)" value={candidateForm.experience} onChange={e=>setCandidateForm(f=>({...f,experience:e.target.value}))} className="rounded-xl"/>
+            <Input placeholder="Qualification" value={candidateForm.qualification} onChange={e=>setCandidateForm(f=>({...f,qualification:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <Input placeholder="Skills (comma separated)" value={candidateForm.skills} onChange={e=>setCandidateForm(f=>({...f,skills:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-[10px]">Expected Salary</Label><Input type="number" value={candidateForm.expected_salary} onChange={e=>setCandidateForm(f=>({...f,expected_salary:Number(e.target.value)}))} className="rounded-xl"/></div>
+            <div><Label className="text-[10px]">Interview Date</Label><Input type="date" value={candidateForm.interview_date} onChange={e=>setCandidateForm(f=>({...f,interview_date:e.target.value}))} className="rounded-xl"/></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={candidateForm.source} onValueChange={v=>setCandidateForm(f=>({...f,source:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Source"/></SelectTrigger><SelectContent>{["direct","referral","naukri","linkedin","indeed","social_media","walk_in","other"].map(s=><SelectItem key={s} value={s} className="capitalize">{s.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select>
+            <Select value={candidateForm.status} onValueChange={v=>setCandidateForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["contacted","interested","interviewed","selected","rejected"].map(s=><SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent></Select>
+          </div>
+          <Textarea placeholder="Interview notes" value={candidateForm.interview_notes} onChange={e=>setCandidateForm(f=>({...f,interview_notes:e.target.value}))} className="rounded-xl" rows={2}/>
+          <Textarea placeholder="General notes" value={candidateForm.notes} onChange={e=>setCandidateForm(f=>({...f,notes:e.target.value}))} className="rounded-xl" rows={2}/>
+          <Button onClick={async()=>{if(!candidateForm.name||!candidateForm.phone)return toast.error("Name & phone required");try{if(editingCandidate){await axios.put(`${API}/hiring/candidates/${editingCandidate.id}`,candidateForm); toast.success("Updated");}else{await axios.post(`${API}/hiring/candidates`,candidateForm); toast.success("Added");} setShowAddCandidate(false); setEditingCandidate(null); fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="cand-submit">{editingCandidate ? "Update" : "Add"} Candidate</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* HR Call Log Dialog */}
+      <Dialog open={showHRCall} onOpenChange={setShowHRCall}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="hr-call-dialog"><DialogHeader><DialogTitle className="font-heading">Log HR Call</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Contact Name *" value={hrCallForm.contact_name} onChange={e=>setHrCallForm(f=>({...f,contact_name:e.target.value}))} className="rounded-xl" data-testid="hrcall-name-input"/>
+            <Input placeholder="Phone *" value={hrCallForm.phone} onChange={e=>setHrCallForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={hrCallForm.purpose} onValueChange={v=>setHrCallForm(f=>({...f,purpose:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["candidate_followup","interview","employee_comm","offer","onboarding","exit","other"].map(p=><SelectItem key={p} value={p} className="capitalize">{p.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select>
+            <Select value={hrCallForm.outcome} onValueChange={v=>setHrCallForm(f=>({...f,outcome:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent>{["contacted","not_reachable","scheduled_interview","accepted_offer","rejected_offer","follow_up","completed"].map(o=><SelectItem key={o} value={o} className="capitalize">{o.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select>
+          </div>
+          {hrCallForm.linked_candidate_id && <p className="text-[10px] text-[#A66E4E]">📌 Linked to candidate (status will auto-update based on outcome)</p>}
+          {!hrCallForm.linked_candidate_id && <Select value={hrCallForm.linked_candidate_id} onValueChange={v=>setHrCallForm(f=>({...f,linked_candidate_id:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Link to candidate (optional)"/></SelectTrigger><SelectContent>{hiringCandidates.map(c=><SelectItem key={c.id} value={c.id}>{c.name} - {c.position}</SelectItem>)}</SelectContent></Select>}
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-[10px]">Duration (min)</Label><Input type="number" value={hrCallForm.duration_min} onChange={e=>setHrCallForm(f=>({...f,duration_min:Number(e.target.value)}))} className="rounded-xl"/></div>
+            <div><Label className="text-[10px]">Next Action Date</Label><Input type="date" value={hrCallForm.next_action_date} onChange={e=>setHrCallForm(f=>({...f,next_action_date:e.target.value}))} className="rounded-xl"/></div>
+          </div>
+          <Input placeholder="Next action (e.g., schedule interview)" value={hrCallForm.next_action} onChange={e=>setHrCallForm(f=>({...f,next_action:e.target.value}))} className="rounded-xl"/>
+          <Textarea placeholder="Call notes" value={hrCallForm.notes} onChange={e=>setHrCallForm(f=>({...f,notes:e.target.value}))} className="rounded-xl" rows={3}/>
+          <Button onClick={async()=>{if(!hrCallForm.contact_name||!hrCallForm.phone)return toast.error("Name & phone required");try{await axios.post(`${API}/hr/call-logs`,hrCallForm); toast.success("Call logged"); setShowHRCall(false); setHrCallForm({contact_name:"",phone:"",purpose:"candidate_followup",linked_candidate_id:"",duration_min:0,outcome:"contacted",next_action:"",next_action_date:"",notes:""}); fetchData();}catch{toast.error("Failed");}}} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="hrcall-submit">Log Call</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* Forward Candidate Dialog */}
+      <Dialog open={showForward} onOpenChange={setShowForward}><DialogContent className="rounded-2xl" data-testid="forward-dialog"><DialogHeader><DialogTitle className="font-heading">Forward Candidate to Manager</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          {forwardingCandidate && <div className="bg-[#F9F8F6] rounded-xl p-3"><p className="font-medium text-sm">{forwardingCandidate.name}</p><p className="text-xs text-[#59615D]">{forwardingCandidate.position} | {forwardingCandidate.phone}</p></div>}
+          <Select value={forwardForm.target_role} onValueChange={v=>setForwardForm(f=>({...f,target_role:v,target_user_id:""}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="sales_manager">Sales Manager</SelectItem><SelectItem value="district_manager">District Manager</SelectItem></SelectContent></Select>
+          <Select value={forwardForm.target_user_id} onValueChange={v=>setForwardForm(f=>({...f,target_user_id:v}))}><SelectTrigger className="rounded-xl" data-testid="forward-target-select"><SelectValue placeholder="Select manager"/></SelectTrigger>
+            <SelectContent>{(forwardForm.target_role==='sales_manager'?forwardManagers.sales_managers:forwardManagers.district_managers).map(m=><SelectItem key={m.id} value={m.id}>{m.name} {m.district?`(${m.district})`:''}</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={forwardForm.status} onValueChange={v=>setForwardForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="interviewed">Interviewed - Ready for review</SelectItem><SelectItem value="selected">Selected - Ready to hire</SelectItem></SelectContent></Select>
+          <p className="text-[10px] text-[#A66E4E]">📩 Manager will receive a notification with the candidate</p>
+          <Button onClick={async()=>{if(!forwardForm.target_user_id)return toast.error("Select a manager");try{await axios.post(`${API}/hiring/forward/${forwardingCandidate.id}`,forwardForm); toast.success("Forwarded"); setShowForward(false); fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-pink-600 text-white" data-testid="forward-submit">Forward to Manager</Button>
         </div>
       </DialogContent></Dialog>
     </div>

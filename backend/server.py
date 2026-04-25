@@ -721,6 +721,17 @@ async def get_all_call_logs(month: str = "", year: str = "", current_user: dict 
             l['source'] = 'inhouse_call'
             l['type'] = 'In-House Call'
         logs.extend(ih_logs)
+    # HR call logs (Admin/HR)
+    if role in ['admin','hr_manager']:
+        q3 = {}
+        if month and year: q3["call_date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+        hr_logs = await db.hr_call_logs.find(q3, {"_id": 0}).sort("created_at", -1).to_list(500)
+        for l in hr_logs:
+            l['source'] = 'hr_call'
+            l['type'] = 'HR Call'
+            l['details'] = l.get('notes','') or l.get('next_action','')
+            l['status'] = l.get('outcome','')
+        logs.extend(hr_logs)
     # Telecaller call logs from leads (any role above)
     leads_q = {}
     leads = await db.leads.find({"call_logs": {"$exists": True, "$ne": []}}, {"_id": 0, "id": 1, "name": 1, "phone_number": 1, "assigned_to": 1, "assigned_to_name": 1, "call_logs": 1}).to_list(500)
@@ -2472,9 +2483,15 @@ async def log_hiring_candidate(data: dict, current_user: dict = Depends(get_curr
     if current_user['role'] not in ['inhouse_telecaller', 'admin', 'hr_manager']:
         raise HTTPException(status_code=403)
     entry = {"id": f"hire-{uuid.uuid4().hex[:8]}", "name": data.get("name",""),
-             "phone": data.get("phone",""), "position": data.get("position","telecaller"),
+             "phone": data.get("phone",""), "email": data.get("email",""),
+             "position": data.get("position","telecaller"),
              "status": data.get("status","contacted"), "location": data.get("location",""),
-             "experience": data.get("experience",""), "notes": data.get("notes",""),
+             "experience": data.get("experience",""), "qualification": data.get("qualification",""),
+             "skills": data.get("skills",""), "expected_salary": data.get("expected_salary",0),
+             "interview_date": data.get("interview_date",""), "interview_notes": data.get("interview_notes",""),
+             "source": data.get("source","direct"), "notes": data.get("notes",""),
+             "forwarded_to": data.get("forwarded_to",""), "forwarded_to_name": data.get("forwarded_to_name",""),
+             "forwarded_role": data.get("forwarded_role",""), "forwarded_at": "",
              "created_by": current_user['id'], "created_by_name": current_user.get('name',''),
              "created_at": datetime.now(timezone.utc).isoformat()}
     await db.hiring_candidates.insert_one(entry); entry.pop("_id", None)
@@ -2489,19 +2506,21 @@ async def get_hiring_candidates(current_user: dict = Depends(get_current_user)):
     if role == 'inhouse_telecaller':
         query["created_by"] = current_user['id']
     elif role == 'sales_manager':
-        # SM only sees telecaller candidates that are selected/interviewed (ready to hire)
-        query["position"] = {"$in": ["telecaller", "telesales"]}
-        query["status"] = {"$in": ["interviewed", "selected", "interested", "contacted"]}
+        # SM sees telecaller/telesales candidates either forwarded to them or selected/interviewed status
+        query = {"$and": [{"position": {"$in": ["telecaller", "telesales"]}},
+                          {"$or": [{"forwarded_to": current_user['id']},
+                                   {"status": {"$in": ["interviewed", "selected", "interested", "contacted"]}}]}]}
     elif role == 'district_manager':
-        # DM only sees agent candidates
-        query["position"] = "agent"
-        query["status"] = {"$in": ["interviewed", "selected", "interested", "contacted"]}
+        query = {"$and": [{"position": "agent"},
+                          {"$or": [{"forwarded_to": current_user['id']},
+                                   {"status": {"$in": ["interviewed", "selected", "interested", "contacted"]}}]}]}
     entries = await db.hiring_candidates.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
     stats = {"total": len(entries), "contacted": len([e for e in entries if e['status'] == 'contacted']),
              "interested": len([e for e in entries if e['status'] == 'interested']),
              "interviewed": len([e for e in entries if e['status'] == 'interviewed']),
              "selected": len([e for e in entries if e['status'] == 'selected']),
-             "hired": len([e for e in entries if e['status'] == 'hired'])}
+             "hired": len([e for e in entries if e['status'] == 'hired']),
+             "forwarded": len([e for e in entries if e.get('forwarded_to')])}
     return {"entries": entries, "stats": stats}
 
 @api_router.put("/hiring/candidates/{cid}")
@@ -2510,6 +2529,77 @@ async def update_hiring_candidate(cid: str, data: dict, current_user: dict = Dep
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
     await db.hiring_candidates.update_one({"id": cid}, {"$set": update})
     return {"message": "Candidate updated"}
+
+# Forward candidate to a specific manager (SM/DM)
+@api_router.post("/hiring/forward/{cid}")
+async def forward_hire_candidate(cid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    target_user_id = data.get("target_user_id", "")
+    target_role = data.get("target_role", "")  # sales_manager | district_manager
+    if not target_user_id or target_role not in ("sales_manager", "district_manager"):
+        raise HTTPException(status_code=400, detail="target_user_id and valid target_role required")
+    coll = "sales_managers" if target_role == "sales_manager" else "managers"
+    target = await db[coll].find_one({"id": target_user_id}, {"_id": 0})
+    if not target: raise HTTPException(status_code=404, detail="Target manager not found")
+    cand = await db.hiring_candidates.find_one({"id": cid}, {"_id": 0})
+    if not cand: raise HTTPException(status_code=404)
+    await db.hiring_candidates.update_one({"id": cid}, {"$set": {
+        "forwarded_to": target_user_id, "forwarded_to_name": target.get("name",""),
+        "forwarded_role": target_role, "forwarded_at": datetime.now(timezone.utc).isoformat(),
+        "status": data.get("status", cand.get("status","interviewed"))}})
+    await _notify(user_id=target_user_id, title="New Candidate Forwarded",
+                  message=f"HR forwarded candidate {cand['name']} ({cand.get('position','')}) for your review",
+                  ntype="info", link="/hiring")
+    return {"message": f"Forwarded to {target.get('name','')}"}
+
+# Get available managers for HR to forward candidates
+@api_router.get("/hr/managers-for-forwarding")
+async def get_managers_for_forwarding(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    sms = await db.sales_managers.find({}, {"_id": 0, "id": 1, "name": 1, "email": 1}).to_list(50)
+    dms = await db.managers.find({}, {"_id": 0, "id": 1, "name": 1, "email": 1, "district": 1}).to_list(50)
+    return {"sales_managers": sms, "district_managers": dms}
+
+# ----- HR Call Log (HR also makes calls — interviews, candidate followups, employee comms) -----
+@api_router.post("/hr/call-logs")
+async def add_hr_call_log(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    log = {"id": f"hrcl-{uuid.uuid4().hex[:8]}", "caller_id": current_user['id'],
+           "caller_name": current_user.get('name',''),
+           "contact_name": data.get("contact_name",""), "phone": data.get("phone",""),
+           "purpose": data.get("purpose","candidate_followup"),  # candidate_followup | interview | employee_comm | offer | other
+           "linked_candidate_id": data.get("linked_candidate_id",""),
+           "linked_employee_id": data.get("linked_employee_id",""),
+           "duration_min": int(data.get("duration_min", 0)),
+           "outcome": data.get("outcome","contacted"),  # contacted | not_reachable | scheduled_interview | accepted_offer | rejected_offer | follow_up
+           "next_action": data.get("next_action",""), "next_action_date": data.get("next_action_date",""),
+           "notes": data.get("notes",""),
+           "call_date": data.get("call_date", date.today().isoformat()),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.hr_call_logs.insert_one(log); log.pop("_id", None)
+    # If linked to a candidate, optionally update their status based on outcome
+    if log["linked_candidate_id"]:
+        outcome_to_status = {"scheduled_interview": "interviewed", "accepted_offer": "selected",
+                             "rejected_offer": "rejected", "follow_up": "interested",
+                             "contacted": "contacted"}
+        new_status = outcome_to_status.get(log["outcome"])
+        if new_status:
+            await db.hiring_candidates.update_one({"id": log["linked_candidate_id"]},
+                                                  {"$set": {"status": new_status,
+                                                            "updated_at": datetime.now(timezone.utc).isoformat()}})
+    return {"log": log}
+
+@api_router.get("/hr/call-logs")
+async def get_hr_call_logs(month: str = "", year: str = "", candidate_id: str = "", current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    q = {}
+    if candidate_id: q["linked_candidate_id"] = candidate_id
+    if month and year: q["call_date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    logs = await db.hr_call_logs.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+    today_iso = date.today().isoformat()
+    today_count = len([l for l in logs if l.get("call_date") == today_iso])
+    return {"call_logs": logs, "today_count": today_count, "total": len(logs)}
 
 
 
@@ -3423,6 +3513,9 @@ async def startup():
     await db.purchase_orders.create_index("status")
     await db.returns_rto.create_index("status")
     await db.activity_log.create_index("created_at")
+    await db.hr_call_logs.create_index("call_date")
+    await db.hr_call_logs.create_index("linked_candidate_id")
+    await db.hiring_candidates.create_index("forwarded_to")
     await db.attendance.create_index([("user_id", 1), ("date", 1)])
     await db.employee_tasks.create_index([("user_id", 1), ("date", 1)])
     await db.fund_requests.create_index("status")
