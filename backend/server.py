@@ -3866,6 +3866,23 @@ async def startup():
     await db.campaigns.create_index("status")
     await db.content_scripts.create_index("pillar_id")
     await db.content_scripts.create_index("assigned_to")
+    # CRITICAL: id + email indexes on every role collection (auth + lookups)
+    for _coll_name in ROLE_COLLECTIONS.values():
+        try:
+            await db[_coll_name].create_index("id", unique=True)
+            await db[_coll_name].create_index("email")
+        except Exception as _e:
+            logger.warning(f"Index on {_coll_name}: {_e}")
+    # Common query fields
+    await db.orders.create_index("agent_id")
+    await db.orders.create_index("telecaller_id")
+    await db.orders.create_index("manager_id")
+    await db.leads.create_index("created_at")
+    await db.payroll.create_index("user_id")
+    await db.advances.create_index("user_id")
+    await db.advances.create_index("status")
+    await db.attendance.create_index("date")
+    await db.audit_log.create_index("created_at")
     logger.info("Celesta Glow CRM ready!")
 
 @app.on_event("shutdown")

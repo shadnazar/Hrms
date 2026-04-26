@@ -66,6 +66,13 @@ export default function HRManagerDashboard() {
   const [advForm, setAdvForm] = useState({user_id:"",user_name:"",user_role:"",amount:0,type:"advance",reason:"",method:"cash"});
   const [emailForm, setEmailForm] = useState({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",salary:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:""});
   const [bulkForm, setBulkForm] = useState({subject:"",message:"",selected:[]});
+  // Employee Library (Add/Edit/Delete)
+  const [showAddEmp, setShowAddEmp] = useState(false);
+  const [showEditEmp, setShowEditEmp] = useState(false);
+  const [editingEmp, setEditingEmp] = useState(null);
+  const [empForm, setEmpForm] = useState({name:"",email:"",password:"",role:"telecaller",salary:0,incentive:0,phone:"",district:"",area:""});
+  const [empSearch, setEmpSearch] = useState("");
+  const [empRoleFilter, setEmpRoleFilter] = useState("all");
 
   const fetchData = useCallback(async () => {
     try {
@@ -158,6 +165,63 @@ export default function HRManagerDashboard() {
     } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
   };
 
+  // Map role -> create endpoint
+  const ROLE_CREATE_PATH = {
+    telecaller:"/telecallers", agent:"/agents", district_manager:"/managers",
+    sales_manager:"/sales-managers", finance_manager:"/finance-managers",
+    hr_manager:"/hr-managers", social_media_manager:"/social-media-managers",
+    inhouse_telecaller:"/inhouse-telecallers", content_strategist:"/content-strategists",
+    content_developer:"/content-developers", assistant_sales_manager:"/assistant-sales-managers",
+    assistant_district_manager:"/assistant-district-managers", inventory_manager:"/inventory-managers",
+    digital_marketing_manager:"/digital-marketing-managers"
+  };
+
+  const handleAddEmp = async () => {
+    if (!empForm.name || !empForm.email) return toast.error("Name & email required");
+    const path = ROLE_CREATE_PATH[empForm.role];
+    if (!path) return toast.error("Invalid role");
+    try {
+      await axios.post(`${API}${path}`, {
+        name: empForm.name, email: empForm.email,
+        password: empForm.password || undefined,
+        salary: Number(empForm.salary)||0, incentive: Number(empForm.incentive)||0,
+        phone: empForm.phone, district: empForm.district, area: empForm.area
+      });
+      toast.success("Employee created. Welcome email sent.");
+      setShowAddEmp(false);
+      setEmpForm({name:"",email:"",password:"",role:"telecaller",salary:0,incentive:0,phone:"",district:"",area:""});
+      fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleEditEmp = async () => {
+    if (!editingEmp) return;
+    try {
+      const payload = {
+        name: empForm.name, email: empForm.email,
+        salary: Number(empForm.salary)||0, incentive: Number(empForm.incentive)||0,
+        phone: empForm.phone, district: empForm.district, area: empForm.area
+      };
+      if (empForm.password) payload.password = empForm.password;
+      await axios.put(`${API}/users/${editingEmp.id}/update`, payload);
+      toast.success("Employee updated");
+      setShowEditEmp(false); setEditingEmp(null);
+      fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const handleDeleteEmp = async (emp) => {
+    const confirmText = window.prompt(`Type DELETE to confirm removing ${emp.name}, then enter master password on next prompt:`);
+    if (confirmText !== "DELETE") { if (confirmText !== null) toast.error("Cancelled"); return; }
+    const pw = window.prompt(`Enter master password to delete ${emp.name}:`);
+    if (!pw) return;
+    try {
+      await axios.delete(`${API}/users/${emp.id}`, { data: { password: pw } });
+      toast.success(`${emp.name} deleted`);
+      fetchData();
+    } catch (e) { toast.error(e.response?.data?.detail || "Delete failed"); }
+  };
+
   const selectEmpForPayroll = (v) => {
     const u = (allUsers.length>0?allUsers:employees).find(x=>x.id===v);
     if (!u) return;
@@ -228,15 +292,25 @@ export default function HRManagerDashboard() {
 
           {/* EMPLOYEES */}
           <TabsContent value="employees"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <h3 className="font-heading text-lg font-medium mb-4">Employee Directory ({employees.length})</h3>
+            <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+              <h3 className="font-heading text-lg font-medium">Employee Library ({employees.length})</h3>
+              <div className="flex gap-2 items-center flex-wrap">
+                <Input placeholder="Search name/email" value={empSearch} onChange={e=>setEmpSearch(e.target.value)} className="rounded-full h-8 text-xs w-44" data-testid="emp-search-input"/>
+                <Select value={empRoleFilter} onValueChange={setEmpRoleFilter}><SelectTrigger className="rounded-full h-8 text-xs w-36"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All Roles</SelectItem>{Object.keys({telecaller:1,agent:1,district_manager:1,sales_manager:1,finance_manager:1,hr_manager:1,social_media_manager:1,inhouse_telecaller:1,content_strategist:1,content_developer:1,assistant_sales_manager:1,assistant_district_manager:1,inventory_manager:1,digital_marketing_manager:1}).map(r=><SelectItem key={r} value={r} className="capitalize text-xs">{r.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select>
+                <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setEmpForm({name:"",email:"",password:"",role:"telecaller",salary:0,incentive:0,phone:"",district:"",area:""}); setShowAddEmp(true);}} data-testid="hr-add-emp-btn"><Plus className="w-3 h-3 mr-1"/>Add Employee</Button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {employees.map(e => (
+              {employees.filter(e=>{
+                if (empRoleFilter!=="all" && e.role!==empRoleFilter) return false;
+                if (empSearch && !((e.name||"").toLowerCase().includes(empSearch.toLowerCase())||(e.email||"").toLowerCase().includes(empSearch.toLowerCase()))) return false;
+                return true;
+              }).map(e => (
                 <div key={e.id} className="border border-[#E5E3DB] rounded-xl p-3" data-testid={`emp-${e.id}`}>
                   <div className="flex justify-between items-start">
-                    <div><p className="font-heading font-medium text-sm">{e.name}</p><p className="text-xs text-[#59615D]">{e.email}</p></div>
-                    <div className="flex gap-1 items-center">
+                    <div className="min-w-0 flex-1"><p className="font-heading font-medium text-sm truncate">{e.name}</p><p className="text-xs text-[#59615D] truncate">{e.email}</p></div>
+                    <div className="flex gap-1 items-center shrink-0">
                       <Badge variant="outline" className="text-[9px] capitalize">{e.role?.replace(/_/g, " ")}</Badge>
-                      <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={()=>{setSelectedEmp(e);setSalaryForm({salary:e.salary||0,incentive:e.incentive||0});setShowEditSalary(true);}} data-testid={`edit-salary-${e.id}`}><IndianRupee className="w-3 h-3 text-[#A66E4E]"/></Button>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 mt-2 text-center">
@@ -244,6 +318,11 @@ export default function HRManagerDashboard() {
                     <div className="bg-[#F9F8F6] rounded-lg p-1.5"><p className="text-[9px] text-[#59615D]">Incentive</p><p className="font-semibold text-xs">Rs.{e.incentive||0}</p></div>
                   </div>
                   {e.district && <p className="text-[10px] text-[#A66E4E] mt-1">{e.area ? `${e.area}, ` : ""}{e.district}</p>}
+                  <div className="flex gap-1 mt-2 flex-wrap">
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 px-2" onClick={()=>{setSelectedEmp(e);setSalaryForm({salary:e.salary||0,incentive:e.incentive||0});setShowEditSalary(true);}} data-testid={`edit-salary-${e.id}`}><IndianRupee className="w-3 h-3 mr-0.5"/>Salary</Button>
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 px-2" onClick={()=>{setEditingEmp(e); setEmpForm({name:e.name||"",email:e.email||"",password:"",role:e.role||"telecaller",salary:e.salary||0,incentive:e.incentive||0,phone:e.phone||"",district:e.district||"",area:e.area||""}); setShowEditEmp(true);}} data-testid={`edit-emp-${e.id}`}>Edit</Button>
+                    <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 px-2 text-red-600 border-red-200 hover:bg-red-50" onClick={()=>handleDeleteEmp(e)} data-testid={`delete-emp-${e.id}`}>Delete</Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -674,6 +753,49 @@ export default function HRManagerDashboard() {
           <Select value={forwardForm.status} onValueChange={v=>setForwardForm(f=>({...f,status:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="interviewed">Interviewed - Ready for review</SelectItem><SelectItem value="selected">Selected - Ready to hire</SelectItem></SelectContent></Select>
           <p className="text-[10px] text-[#A66E4E]">📩 Manager will receive a notification with the candidate</p>
           <Button onClick={async()=>{if(!forwardForm.target_user_id)return toast.error("Select a manager");try{await axios.post(`${API}/hiring/forward/${forwardingCandidate.id}`,forwardForm); toast.success("Forwarded"); setShowForward(false); fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} className="w-full rounded-full bg-pink-600 text-white" data-testid="forward-submit">Forward to Manager</Button>
+        </div>
+      </DialogContent></Dialog>
+      {/* ADD EMPLOYEE DIALOG */}
+      <Dialog open={showAddEmp} onOpenChange={setShowAddEmp}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="add-emp-dialog"><DialogHeader><DialogTitle className="font-heading">Add Employee</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Full Name *" value={empForm.name} onChange={e=>setEmpForm(f=>({...f,name:e.target.value}))} className="rounded-xl" data-testid="emp-name-input"/>
+            <Input placeholder="Email *" value={empForm.email} onChange={e=>setEmpForm(f=>({...f,email:e.target.value}))} className="rounded-xl" data-testid="emp-email-input"/>
+          </div>
+          <div><Label className="text-xs">Role</Label><Select value={empForm.role} onValueChange={v=>setEmpForm(f=>({...f,role:v}))}><SelectTrigger className="rounded-xl" data-testid="emp-role-select"><SelectValue/></SelectTrigger><SelectContent>{Object.keys({telecaller:1,agent:1,district_manager:1,sales_manager:1,finance_manager:1,hr_manager:1,social_media_manager:1,inhouse_telecaller:1,content_strategist:1,content_developer:1,assistant_sales_manager:1,assistant_district_manager:1,inventory_manager:1,digital_marketing_manager:1}).map(r=><SelectItem key={r} value={r} className="capitalize">{r.replace(/_/g," ")}</SelectItem>)}</SelectContent></Select></div>
+          <Input placeholder="Password (leave blank for default)" value={empForm.password} onChange={e=>setEmpForm(f=>({...f,password:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-xs">Salary (Rs.)</Label><Input type="number" value={empForm.salary} onChange={e=>setEmpForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Incentive (Rs.)</Label><Input type="number" value={empForm.incentive} onChange={e=>setEmpForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+          </div>
+          <Input placeholder="Phone" value={empForm.phone} onChange={e=>setEmpForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="District" value={empForm.district} onChange={e=>setEmpForm(f=>({...f,district:e.target.value}))} className="rounded-xl"/>
+            <Input placeholder="Area" value={empForm.area} onChange={e=>setEmpForm(f=>({...f,area:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <p className="text-[10px] text-[#A66E4E]">📩 A welcome email with login credentials will be sent automatically</p>
+          <Button onClick={handleAddEmp} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="emp-submit-btn">Create Employee</Button>
+        </div>
+      </DialogContent></Dialog>
+
+      {/* EDIT EMPLOYEE DIALOG */}
+      <Dialog open={showEditEmp} onOpenChange={(o)=>{setShowEditEmp(o); if(!o)setEditingEmp(null);}}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="edit-emp-dialog"><DialogHeader><DialogTitle className="font-heading">Edit Employee - {editingEmp?.name}</DialogTitle></DialogHeader>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Full Name" value={empForm.name} onChange={e=>setEmpForm(f=>({...f,name:e.target.value}))} className="rounded-xl"/>
+            <Input placeholder="Email" value={empForm.email} onChange={e=>setEmpForm(f=>({...f,email:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <Input placeholder="New password (leave blank to keep)" value={empForm.password} onChange={e=>setEmpForm(f=>({...f,password:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <div><Label className="text-xs">Salary (Rs.)</Label><Input type="number" value={empForm.salary} onChange={e=>setEmpForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Incentive (Rs.)</Label><Input type="number" value={empForm.incentive} onChange={e=>setEmpForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+          </div>
+          <Input placeholder="Phone" value={empForm.phone} onChange={e=>setEmpForm(f=>({...f,phone:e.target.value}))} className="rounded-xl"/>
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="District" value={empForm.district} onChange={e=>setEmpForm(f=>({...f,district:e.target.value}))} className="rounded-xl"/>
+            <Input placeholder="Area" value={empForm.area} onChange={e=>setEmpForm(f=>({...f,area:e.target.value}))} className="rounded-xl"/>
+          </div>
+          <Button onClick={handleEditEmp} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="emp-update-btn">Update Employee</Button>
         </div>
       </DialogContent></Dialog>
     </div>

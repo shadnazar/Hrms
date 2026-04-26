@@ -165,8 +165,6 @@ export default function ContentDeveloperDashboard() {
                 ))}</div>}
             </div>
           </TabsContent>
-        </Tabs>
-      </div>
 
           {/* SMM ASSIGNMENTS */}
           <TabsContent value="assignments">
