@@ -410,11 +410,13 @@ export default function HRManagerDashboard() {
                       <Badge variant="outline" className="text-[8px] capitalize">{c.position}</Badge>
                       <Badge className={`text-[8px] ${c.status==='hired'?'bg-green-100 text-green-800':c.status==='rejected'?'bg-red-100 text-red-800':c.status==='selected'?'bg-blue-100 text-blue-800':c.status==='interviewed'?'bg-purple-100 text-purple-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
                       {c.forwarded_to && <Badge className="text-[8px] bg-pink-100 text-pink-800">→ {c.forwarded_to_name}</Badge>}
+                      {c.manager_selected_by_name && <Badge className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold" data-testid={`mgr-selected-${c.id}`}>✓ Selected by {c.manager_selected_by_name}</Badge>}
                     </div>
                     <p className="text-[10px] text-[#59615D] mt-1">📞 <a href={`tel:${c.phone}`} className="text-[#3B5249] underline">{c.phone}</a> {c.email&&`✉ ${c.email}`} {c.location&&`📍 ${c.location}`}</p>
                     {(c.experience||c.qualification||c.skills) && <p className="text-[10px] text-[#59615D]">{c.experience&&`Exp: ${c.experience}`}{c.qualification&&` | ${c.qualification}`}{c.skills&&` | Skills: ${c.skills}`}</p>}
                     {c.expected_salary>0 && <p className="text-[10px] text-[#A66E4E]">Expected: Rs.{c.expected_salary}/mo</p>}
                     {c.interview_date && <p className="text-[10px] text-blue-700">📅 Interview: {c.interview_date}</p>}
+                    {c.manager_selected_by_name && <p className="text-[10px] text-emerald-700 font-medium mt-0.5">✓ Recommended by {c.manager_selected_by_name} ({(c.manager_selected_by_role||'').replace(/_/g,' ')}) — awaiting your final hire approval</p>}
                     {c.notes && <p className="text-[10px] text-[#59615D] italic mt-0.5">"{c.notes}"</p>}
                   </div>
                   <div className="flex flex-col gap-1 items-end">
@@ -427,7 +429,8 @@ export default function HRManagerDashboard() {
                       <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6" onClick={()=>{setEditingCandidate(c);setCandidateForm({name:c.name,phone:c.phone,email:c.email||"",position:c.position,location:c.location||"",experience:c.experience||"",qualification:c.qualification||"",skills:c.skills||"",expected_salary:c.expected_salary||0,interview_date:c.interview_date||"",interview_notes:c.interview_notes||"",source:c.source||"direct",status:c.status,notes:c.notes||""});setShowAddCandidate(true);}} data-testid={`edit-${c.id}`}>Edit</Button>
                       <Button size="sm" className="rounded-full text-[9px] h-6 bg-pink-600 text-white" onClick={()=>{setForwardingCandidate(c);setForwardForm({target_user_id:"",target_role:c.position==='agent'?'district_manager':'sales_manager',status:c.status==='contacted'?'interviewed':c.status});setShowForward(true);}} data-testid={`forward-${c.id}`}>Forward</Button>
                     </div>
-                    {(c.status==='selected'||c.status==='interviewed') && <Button size="sm" className="rounded-full text-[9px] h-6 bg-[#6B8E6B] text-white" onClick={async()=>{try{await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success("Hired!");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`hire-${c.id}`}>Hire ✓</Button>}
+                    {c.status==='selected' && <Button size="sm" className="rounded-full text-[10px] h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm" onClick={async()=>{const ok=window.confirm(`Complete final hiring of ${c.name}?\n\nThis will create a user account and grant system access. Salary/incentive can be set after via Edit Salary.`);if(!ok)return;try{const r=await axios.post(`${API}/hiring/approve/${c.id}`,{action:"hire"});toast.success(r.data.message||"Hired & employee created");fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid={`hire-${c.id}`}>✓ Final Hire</Button>}
+                    {c.status!=='selected' && c.status!=='hired' && c.status!=='rejected' && <p className="text-[9px] text-[#A66E4E] italic">Awaiting manager selection</p>}
                   </div>
                 </div>
               </div>

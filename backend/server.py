@@ -1892,17 +1892,36 @@ async def reset_finance(data: dict, current_user: dict = Depends(get_current_use
 
 HARD_RESET_PASSWORD = "AMVPA2478F@123"
 pending_hard_reset = {}  # {admin_id: {"requested_at": datetime, "execute_at": datetime}}
+_hard_reset_attempts = {}  # {admin_id: {"count": int, "lock_until": datetime}}
+
+def _check_hard_reset_password(pw: str, user_id: str):
+    """Throttle brute-force on hard-reset password."""
+    rec = _hard_reset_attempts.get(user_id, {"count": 0, "lock_until": None})
+    now = datetime.now(timezone.utc)
+    if rec.get("lock_until") and now < rec["lock_until"]:
+        wait = int((rec["lock_until"] - now).total_seconds() / 60) + 1
+        raise HTTPException(status_code=429, detail=f"Too many wrong attempts. Locked for {wait} more minute(s).")
+    if pw != HARD_RESET_PASSWORD:
+        rec["count"] = rec.get("count", 0) + 1
+        if rec["count"] >= 3:
+            rec["lock_until"] = now + timedelta(minutes=15)
+            rec["count"] = 0
+            _hard_reset_attempts[user_id] = rec
+            raise HTTPException(status_code=429, detail="3 wrong attempts — locked for 15 minutes.")
+        _hard_reset_attempts[user_id] = rec
+        raise HTTPException(status_code=403, detail=f"Wrong password ({rec['count']}/3 attempts)")
+    # success — reset counter
+    _hard_reset_attempts.pop(user_id, None)
 
 @api_router.post("/admin/hard-reset")
 async def hard_reset(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
         raise HTTPException(status_code=403)
-    pw = data.get("password", "")
-    if pw != HARD_RESET_PASSWORD:
-        raise HTTPException(status_code=403, detail="Wrong password")
+    _check_hard_reset_password(data.get("password", ""), current_user['id'])
     # Schedule 48hr reset
     now = datetime.now(timezone.utc)
     pending_hard_reset["pending"] = {"requested_at": now.isoformat(), "execute_at": (now + timedelta(hours=48)).isoformat(), "requested_by": current_user['id']}
+    await log_audit("hard_reset_scheduled", "system", "all", current_user['id'], current_user.get('name', ''), "Hard reset scheduled (48h cooldown)")
     return {"message": "Hard reset scheduled. Will execute in 48 hours. Use cancel endpoint to abort.", "execute_at": (now + timedelta(hours=48)).isoformat()}
 
 @api_router.get("/admin/hard-reset/status")
@@ -1927,9 +1946,7 @@ async def cancel_hard_reset(current_user: dict = Depends(get_current_user)):
 async def execute_hard_reset(data: dict, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
         raise HTTPException(status_code=403)
-    pw = data.get("password", "")
-    if pw != HARD_RESET_PASSWORD:
-        raise HTTPException(status_code=403, detail="Wrong password")
+    _check_hard_reset_password(data.get("password", ""), current_user['id'])
     for coll in ["leads", "orders", "commissions", "expenses", "investments", "payroll",
                  "fund_requests", "tasks", "instructions", "audit_logs", "leaves", "complaints",
                  "finance_ledger", "cash_holders", "influencers", "content_briefs", "contacts",
@@ -2678,10 +2695,11 @@ async def log_hiring_candidate(data: dict, current_user: dict = Depends(get_curr
     return {"entry": entry}
 
 @api_router.get("/hiring/candidates")
-async def get_hiring_candidates(current_user: dict = Depends(get_current_user)):
+async def get_hiring_candidates(request: Request, current_user: dict = Depends(get_current_user)):
     role = current_user['role']
     if role not in ['inhouse_telecaller', 'admin', 'hr_manager', 'sales_manager', 'district_manager', 'social_media_manager']:
         raise HTTPException(status_code=403)
+    include_hired = request.query_params.get('include_hired', 'false').lower() == 'true'
     query = {}
     if role == 'inhouse_telecaller':
         query["created_by"] = current_user['id']
@@ -2694,6 +2712,10 @@ async def get_hiring_candidates(current_user: dict = Depends(get_current_user)):
         query = {"$and": [{"position": "agent"},
                           {"$or": [{"forwarded_to": current_user['id']},
                                    {"status": {"$in": ["interviewed", "selected", "interested", "contacted"]}}]}]}
+    # Auto-hide hired candidates from active list (HR/admin can opt-in via include_hired=true)
+    if not include_hired:
+        if role in ('hr_manager', 'admin', 'inhouse_telecaller'):
+            query = {"$and": [query, {"status": {"$ne": "hired"}}]} if query else {"status": {"$ne": "hired"}}
     entries = await db.hiring_candidates.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
     stats = {"total": len(entries), "contacted": len([e for e in entries if e['status'] == 'contacted']),
              "interested": len([e for e in entries if e['status'] == 'interested']),
@@ -3114,26 +3136,68 @@ async def approve_hire(cid: str, data: dict, current_user: dict = Depends(get_cu
     action = data.get("action", "")
     candidate = await db.hiring_candidates.find_one({"id": cid}, {"_id": 0})
     if not candidate: raise HTTPException(status_code=404)
+
+    # MANAGER SELECTION (intermediate step) — manager recommends, HR does final hire
+    if action == "select":
+        if current_user['role'] not in ['sales_manager', 'district_manager', 'admin']:
+            raise HTTPException(status_code=403, detail="Only managers can select candidates")
+        await db.hiring_candidates.update_one({"id": cid}, {"$set": {
+            "status": "selected",
+            "manager_selected_by": current_user['id'],
+            "manager_selected_by_name": current_user.get('name', ''),
+            "manager_selected_by_role": current_user['role'],
+            "manager_selected_at": datetime.now(timezone.utc).isoformat()
+        }})
+        # Notify HR for final hire
+        await _notify(role="hr_manager",
+                      title="Candidate Recommended for Hire",
+                      message=f"{current_user.get('name','')} ({current_user['role'].replace('_',' ')}) selected {candidate['name']} for {candidate.get('position','')}. Please complete final hiring.",
+                      ntype="success", link="/hr-manager")
+        return {"message": f"{candidate['name']} marked as selected. HR will complete final hire."}
+
     if action == "reject":
-        await db.hiring_candidates.update_one({"id": cid}, {"$set": {"status": "rejected"}})
+        # Manager or HR can reject
+        update = {"status": "rejected",
+                  "rejected_by": current_user['id'],
+                  "rejected_by_name": current_user.get('name', ''),
+                  "rejected_at": datetime.now(timezone.utc).isoformat()}
+        await db.hiring_candidates.update_one({"id": cid}, {"$set": update})
         return {"message": "Candidate rejected"}
+
     if action == "hire":
+        # FINAL HIRE — only HR / Admin
+        if current_user['role'] not in ['admin', 'hr_manager']:
+            raise HTTPException(status_code=403, detail="Only HR can complete the final hire")
         position = candidate.get("position", "telecaller")
         role_map = {"telecaller": ("telecallers", "tc", "tc123"), "agent": ("agents", "agent", "agent123"),
                     "telesales": ("telecallers", "tc", "tc123"), "content_developer": ("content_developers", "cd", "cd123"),
                     "district_manager": ("managers", "mgr", "mgr123"), "sales_manager": ("sales_managers", "sm", "sm123")}
         coll, prefix, default_pw = role_map.get(position, ("telecallers", "tc", "tc123"))
         new_id = f"{prefix}-{uuid.uuid4().hex[:6]}"
-        new_user = {"id": new_id, "name": candidate['name'], "email": candidate.get('phone','')+"@celestaglow.com",
+        new_email = candidate.get('email') or f"{candidate.get('phone','')}@celestaglow.com"
+        new_user = {"id": new_id, "name": candidate['name'], "email": new_email,
                     "password_hash": hash_password(default_pw), "phone": candidate.get('phone',''),
-                    "salary": 0, "incentive": 0, "commission_earned": 0, "status": "active",
+                    "salary": data.get('salary', candidate.get('expected_salary', 0)) or 0,
+                    "incentive": data.get('incentive', 0) or 0,
+                    "commission_earned": 0, "status": "active",
                     "created_at": datetime.now(timezone.utc).isoformat()}
-        if coll == "agents": new_user.update({"district": "", "area": "", "region_id": "", "inventory": {}, "total_sales": 0})
+        if coll == "agents": new_user.update({"district": candidate.get('location',''), "area": "", "region_id": "", "inventory": {}, "total_sales": 0})
         if coll == "telecallers": new_user.update({"total_calls": 0, "conversions": 0, "language": ""})
         await db[coll].insert_one(new_user)
-        await db.hiring_candidates.update_one({"id": cid}, {"$set": {"status": "hired", "hired_as_id": new_id}})
-        await _notify(role="hr_manager", title="New Hire", message=f"{candidate['name']} hired as {position}", ntype="success")
-        await _notify(user_id=new_id, title="Welcome to Celesta Glow!", message=f"You have been hired as {position}. Login: {new_user['email']} / pwd: {default_pw}", ntype="success")
+        await db.hiring_candidates.update_one({"id": cid}, {"$set": {
+            "status": "hired",
+            "hired_as_id": new_id,
+            "hired_by": current_user['id'],
+            "hired_by_name": current_user.get('name', ''),
+            "hired_at": datetime.now(timezone.utc).isoformat()
+        }})
+        await _notify(role="hr_manager", title="New Hire Completed", message=f"{candidate['name']} hired as {position}", ntype="success")
+        # Notify the selecting manager too
+        if candidate.get('manager_selected_by'):
+            await _notify(user_id=candidate['manager_selected_by'],
+                          title="Candidate Hired",
+                          message=f"HR has completed hiring of {candidate['name']} (your selection)",
+                          ntype="success")
         new_user.pop("_id", None); new_user.pop("password_hash", None)
         return {"message": f"{candidate['name']} hired as {position}", "user": new_user}
     return {"message": "No action taken"}

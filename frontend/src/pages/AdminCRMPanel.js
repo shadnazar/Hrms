@@ -241,7 +241,7 @@ export default function AdminCRMPanel() {
             <div className="flex flex-col sm:flex-row gap-3 justify-between mb-4">
               <h3 className="font-heading text-lg font-medium">All Users ({allUsers.length})</h3>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter master password (AMVPA2478F@123) for HARD RESET.\nThis schedules a 48-hour reset. You can cancel within that time.");if(!pw)return;try{const{data}=await axios.post(`${API}/admin/hard-reset`,{password:pw});toast.success(data.message);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="hard-reset-btn">Hard Reset</Button>
+                <Button size="sm" variant="outline" className="rounded-full text-xs text-red-500 border-red-200" onClick={async()=>{const pw=prompt("Enter master password to schedule HARD RESET (48-hour cooldown — you can cancel within that time):");if(!pw)return;try{const{data}=await axios.post(`${API}/admin/hard-reset`,{password:pw});toast.success(data.message);fetchData();}catch(e){toast.error(e.response?.data?.detail||"Failed");}}} data-testid="hard-reset-btn">Hard Reset</Button>
                 <Input placeholder="Search users..." value={search} onChange={e=>setSearch(e.target.value)} className="rounded-xl w-48" data-testid="admin-search"/>
                 <Button className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>setShowCreateUser(true)} data-testid="create-user-btn"><Plus className="w-4 h-4 mr-1"/>Create User</Button>
               </div>

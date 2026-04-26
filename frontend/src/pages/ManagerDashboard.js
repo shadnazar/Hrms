@@ -112,7 +112,7 @@ export default function ManagerDashboard() {
   const pendingOrders = filteredOrders.filter(o => o.status === "pending");
   const confirmedOrders = filteredOrders.filter(o => o.status === "confirmed");
   const pendingFunds = fundRequests.filter(f => f.status === "pending");
-  const hireCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"hire"}); toast.success("Hired!"); fetchData(); } catch(e){ toast.error(e.response?.data?.detail||"Failed"); } };
+  const hireCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"select"}); toast.success("Selected — HR will finalize hiring"); fetchData(); } catch(e){ toast.error(e.response?.data?.detail||"Failed"); } };
   const rejectCandidate = async (cid) => { try { await axios.post(`${API}/hiring/approve/${cid}`,{action:"reject"}); toast.success("Rejected"); fetchData(); } catch{ toast.error("Failed"); } };
 
   return (
@@ -205,7 +205,7 @@ export default function ManagerDashboard() {
                     {c.notes && <p className="text-[10px] text-[#A66E4E]">{c.notes}</p>}
                   </div>
                   <div className="flex gap-1 items-center"><Badge className={`text-[8px] ${c.status==='selected'||c.status==='interviewed'?'bg-blue-100 text-blue-800':'bg-yellow-100 text-yellow-800'}`}>{c.status}</Badge>
-                    <Button size="sm" className="rounded-full text-[10px] bg-[#6B8E6B] text-white h-6" onClick={()=>hireCandidate(c.id)} data-testid={`dm-hire-${c.id}`}>Hire</Button>
+                    <Button size="sm" className="rounded-full text-[10px] bg-[#6B8E6B] text-white h-6" onClick={()=>hireCandidate(c.id)} data-testid={`dm-hire-${c.id}`} title="Recommend candidate to HR for final hiring">✓ Select</Button>
                     <Button size="sm" variant="outline" className="rounded-full text-[10px] h-6 text-red-500" onClick={()=>rejectCandidate(c.id)}>Reject</Button>
                   </div>
                 </div>
