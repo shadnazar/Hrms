@@ -23,6 +23,90 @@ JWT_SECRET = os.environ.get('JWT_SECRET', 'default_jwt_secret')
 JWT_ALGORITHM = "HS256"
 SMTP_EMAIL = os.environ.get('SMTP_EMAIL', '')
 SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
+
+# ===== Company Information (for letterheads & email templates) =====
+COMPANY = {
+    "name": "Celesta Glow Private Limited",
+    "tagline": "Premium Beauty • Wellness • Skincare",
+    "address_line1": "Veegal Enterprises LLP, Cherutti Road",
+    "address_line2": "Calicut, Kerala 673032, India",
+    "phone": "+91 94461 25745",
+    "email": "manager@celestaglow.com",
+    "website": "www.celestaglow.com",
+    "work_hours": "9:30 AM – 6:00 PM (Monday to Saturday)",
+    "lunch_break": "30 minutes (1:30 PM – 2:00 PM)",
+    "weekly_off": "Sunday & 2nd / 4th Saturday",
+    "notice_period": "30 days (as per company policy & Indian labour law)",
+    "probation": "3 months from date of joining",
+    "leave_policy": "12 Casual Leaves + 12 Sick Leaves + 12 Earned Leaves per annum (pro-rata)",
+    "primary_color": "#3B5249",
+    "accent_color": "#A66E4E",
+    "warning_color": "#D4A373",
+    "danger_color": "#B75D69",
+}
+
+def _letterhead(title: str, accent: str = None) -> str:
+    """Standard letterhead header with logo block, company details, and section title."""
+    accent = accent or COMPANY["primary_color"]
+    return f"""<div style='font-family:Georgia,"Times New Roman",serif;max-width:720px;margin:0 auto;padding:0;background:#ffffff;border:1px solid #E5E3DB;'>
+<div style='background:linear-gradient(135deg,{COMPANY['primary_color']} 0%,#2C3531 100%);color:#ffffff;padding:24px 32px;'>
+<table style='width:100%;border:none;border-collapse:collapse'><tr>
+<td style='border:none;vertical-align:middle'>
+<h1 style='margin:0;font-size:26px;letter-spacing:1.5px;font-weight:600'>CELESTA <span style='color:{COMPANY['warning_color']}'>GLOW</span></h1>
+<p style='margin:4px 0 0;font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:0.85'>{COMPANY['tagline']}</p>
+</td>
+<td style='border:none;text-align:right;vertical-align:middle;font-size:10.5px;line-height:1.6'>
+<div>{COMPANY['address_line1']}</div>
+<div>{COMPANY['address_line2']}</div>
+<div style='margin-top:4px'>📞 {COMPANY['phone']}</div>
+<div>✉ {COMPANY['email']}</div>
+</td>
+</tr></table>
+</div>
+<div style='padding:32px 40px 24px;'>
+<h2 style='color:{accent};text-align:center;letter-spacing:3px;font-size:18px;margin:0 0 6px;text-transform:uppercase;border-bottom:2px solid {accent};padding-bottom:8px;display:inline-block;width:100%'>{title}</h2>
+<table style='width:100%;border:none;margin:14px 0 22px;font-family:Arial,sans-serif;font-size:11px;color:#59615D'><tr>
+<td style='border:none;text-align:left'><b>Ref:</b> CG/HR/{datetime.now(timezone.utc).strftime('%Y/%m')}/{uuid.uuid4().hex[:5].upper()}</td>
+<td style='border:none;text-align:right'><b>Date:</b> {datetime.now(timezone.utc).strftime('%d %B %Y')}</td>
+</tr></table>"""
+
+def _letterhead_footer(signatory: str = "HR Department", show_terms: bool = False) -> str:
+    """Standard letterhead footer with signature block and company contact strip."""
+    terms_block = ""
+    if show_terms:
+        terms_block = f"""<div style='background:#F9F8F6;border-left:3px solid {COMPANY['primary_color']};padding:14px 18px;margin:22px 0 18px;font-family:Arial,sans-serif;font-size:11px;color:#2C3531;line-height:1.7'>
+<p style='margin:0 0 6px;font-weight:600;color:{COMPANY['primary_color']};letter-spacing:0.5px;text-transform:uppercase;font-size:10px'>Standard Employment Terms</p>
+<p style='margin:0'>• <b>Work Hours:</b> {COMPANY['work_hours']} | Lunch: {COMPANY['lunch_break']}</p>
+<p style='margin:0'>• <b>Weekly Off:</b> {COMPANY['weekly_off']}</p>
+<p style='margin:0'>• <b>Probation:</b> {COMPANY['probation']}</p>
+<p style='margin:0'>• <b>Notice Period:</b> {COMPANY['notice_period']}</p>
+<p style='margin:0'>• <b>Leave Policy:</b> {COMPANY['leave_policy']}</p>
+</div>"""
+    return f"""{terms_block}
+<p style='font-family:Georgia,serif;margin:28px 0 6px;font-size:13px'>With warm regards,</p>
+<div style='margin-top:36px;font-family:Arial,sans-serif'>
+<div style='border-top:1px solid #2C3531;padding-top:6px;display:inline-block;min-width:220px'>
+<p style='margin:0;font-size:13px;font-weight:600;color:{COMPANY['primary_color']}'>{signatory}</p>
+<p style='margin:0;font-size:11px;color:#59615D'>For {COMPANY['name']}</p>
+<p style='margin:0;font-size:10px;color:#A66E4E;font-style:italic'>(Authorized Signatory)</p>
+</div>
+</div>
+</div>
+<div style='background:{COMPANY['primary_color']};color:#ffffff;padding:14px 32px;font-family:Arial,sans-serif;font-size:10px;text-align:center;letter-spacing:0.4px'>
+<p style='margin:0;opacity:0.95'><b>{COMPANY['name']}</b> &nbsp;|&nbsp; {COMPANY['address_line1']}, {COMPANY['address_line2']}</p>
+<p style='margin:4px 0 0;opacity:0.78'>📞 {COMPANY['phone']} &nbsp;•&nbsp; ✉ {COMPANY['email']} &nbsp;•&nbsp; 🌐 {COMPANY['website']}</p>
+<p style='margin:6px 0 0;opacity:0.6;font-size:9px;font-style:italic'>This is a confidential communication. Unauthorized use, disclosure, or distribution is strictly prohibited.</p>
+</div>
+</div>"""
+
+def _details_table(rows: list) -> str:
+    """Render a clean key-value table for letter details."""
+    body = "".join([
+        f"<tr><td style='padding:10px 14px;border:1px solid #E5E3DB;background:#F9F8F6;font-weight:600;color:#2C3531;width:36%'>{k}</td><td style='padding:10px 14px;border:1px solid #E5E3DB;color:#2C3531'>{v}</td></tr>"
+        for k, v in rows
+    ])
+    return f"<table style='width:100%;border-collapse:collapse;margin:10px 0 18px;font-family:Arial,sans-serif;font-size:12px'>{body}</table>"
+
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
 APP_NAME = "celesta-glow"
@@ -2209,120 +2293,214 @@ async def hr_send_email(data: dict, current_user: dict = Depends(get_current_use
     emp_name = data.get("emp_name", "")
     if not to_email:
         raise HTTPException(status_code=400, detail="Email required")
+    position = data.get('position', '—')
+    salary = data.get('salary', 0)
+    incentive = data.get('incentive', 0) or 0
+    joining_date = data.get('joining_date', '—')
+    effective_date = data.get('effective_date', '—')
+    old_salary = data.get('old_salary', 0)
+    new_salary = data.get('new_salary', 0)
+    reason = data.get('reason', '—')
+    details_text = data.get('details', '')
+    department = data.get('department', 'Operations')
+    reporting_to = data.get('reporting_to', 'HR Manager')
+
     if template == "welcome":
-        subject = "Welcome to Celesta Glow - Appointment Letter"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
-<h2 style='color:#3B5249'>Welcome to Celesta Glow</h2>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>We are pleased to confirm your appointment at <b>Celesta Glow</b>.</p>
-<table style='width:100%;border-collapse:collapse;margin:15px 0'>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Position</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('position','')}</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('salary',0)}/month</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Joining Date</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('joining_date','')}</td></tr>
-</table>
-<p>We look forward to your contribution.</p>
-<p>Best regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        subject = f"Welcome to {COMPANY['name']} – Appointment & Joining Confirmation"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Department", department),
+            ("Reporting To", reporting_to),
+            ("Date of Joining", joining_date),
+            ("Monthly Gross Salary", f"₹ {salary:,}"),
+            ("Performance Incentive", f"₹ {incentive:,} / month (target-based)" if incentive else "Performance-based (as per role policy)"),
+            ("Work Schedule", COMPANY['work_hours']),
+            ("Probation Period", COMPANY['probation']),
+        ]
+        body = _letterhead("Appointment & Welcome Letter") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>It is our absolute pleasure to welcome you to the <b>{COMPANY['name']}</b> family. After careful evaluation of your skills, experience and aspirations, we are delighted to confirm your appointment with us. We are confident that your contribution will help us continue to grow and serve our customers with excellence.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Below are the key details of your appointment:</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Kindly report to our office on your joining date by 9:30 AM with the following: PAN card, Aadhaar, two passport-size photographs, education certificates, previous experience letters and a cancelled cheque for salary processing.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Once again, a very warm welcome on board. We look forward to a long and rewarding association.</p>
+""" + _letterhead_footer(show_terms=True)
     elif template == "increment":
-        subject = "Salary Revision - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
-<h2 style='color:#3B5249'>Salary Revision Letter</h2>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>We are pleased to inform you about your salary revision effective <b>{data.get('effective_date','')}</b>.</p>
-<table style='width:100%;border-collapse:collapse;margin:15px 0'>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Previous Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('old_salary',0)}</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>New Salary</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('new_salary',0)}</td></tr>
-</table>
-<p>Congratulations on your growth!</p>
-<p>Best regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        subject = f"Salary Revision – Appreciation Letter | {COMPANY['name']}"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Previous Monthly Salary", f"₹ {old_salary:,}"),
+            ("Revised Monthly Salary", f"<span style='color:{COMPANY['primary_color']};font-weight:600'>₹ {new_salary:,}</span>"),
+            ("Increment Amount", f"₹ {(new_salary - old_salary):,} per month"),
+            ("Effective From", effective_date),
+        ]
+        body = _letterhead("Salary Revision Letter") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We sincerely appreciate your dedication, consistency and the value you have brought to <b>{COMPANY['name']}</b>. In recognition of your performance and continued commitment, we are pleased to inform you of a revision in your compensation.</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>All other terms of your employment remain unchanged. We trust that this revision will further motivate you and look forward to your continued contributions.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Congratulations once again, and keep glowing!</p>
+""" + _letterhead_footer()
     elif template == "termination":
-        subject = "Notice of Termination - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
-<h2 style='color:#B75D69'>Notice of Termination</h2>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>This letter serves as formal notice of termination of your employment with Celesta Glow, effective <b>{data.get('effective_date','')}</b>.</p>
-<p><b>Reason:</b> {data.get('reason','')}</p>
-<p>Please ensure all company property is returned. Final settlement will be processed as per policy.</p>
-<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        subject = f"Notice of Termination – {COMPANY['name']}"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Effective Date of Termination", f"<span style='color:{COMPANY['danger_color']};font-weight:600'>{effective_date}</span>"),
+            ("Reason", reason),
+        ]
+        body = _letterhead("Notice of Termination", accent=COMPANY['danger_color']) + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>This letter serves as formal notice that your employment with <b>{COMPANY['name']}</b> stands terminated with effect from the date mentioned below. This decision has been taken after due consideration in accordance with our company policy and the terms of your employment agreement.</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>Action Required:</b></p>
+<ul style='font-family:Georgia,serif;font-size:12.5px;line-height:1.8;padding-left:22px'>
+<li>Return all company property — laptop, ID card, SIM, samples, documents and any other assets — on or before your last working day.</li>
+<li>Complete a formal handover of pending tasks, customer files and credentials to your reporting manager.</li>
+<li>Settle any outstanding company dues, if applicable.</li>
+<li>Your full and final settlement (pending salary, leave encashment, applicable deductions) will be processed within 30–45 days from the effective date and credited to your registered bank account.</li>
+</ul>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>For any clarification, please write to <b>{COMPANY['email']}</b> or call <b>{COMPANY['phone']}</b>. We wish you the best in your future endeavors.</p>
+""" + _letterhead_footer()
     elif template == "warning":
-        subject = "Official Warning - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
-<h2 style='color:#D4A373'>Official Warning</h2>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>This is an official warning regarding: <b>{data.get('reason','')}</b></p>
-<p>{data.get('details','')}</p>
-<p>Please ensure this does not repeat.</p>
-<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        subject = f"Official Warning Letter – {COMPANY['name']}"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Subject of Warning", f"<span style='color:{COMPANY['warning_color']};font-weight:600'>{reason}</span>"),
+            ("Date Issued", datetime.now(timezone.utc).strftime('%d %B %Y')),
+        ]
+        body = _letterhead("Official Warning Letter", accent=COMPANY['warning_color']) + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>It has come to our attention that there has been a deviation from the standards of professional conduct expected at <b>{COMPANY['name']}</b>. This letter is being issued as a formal record of that observation.</p>
+{_details_table(rows)}
+<div style='background:#FFF7E6;border-left:3px solid {COMPANY['warning_color']};padding:14px 18px;margin:14px 0;font-family:Arial,sans-serif;font-size:12px;line-height:1.7'>
+<p style='margin:0 0 6px;font-weight:600'>Details of the incident / observation:</p>
+<p style='margin:0;color:#2C3531'>{details_text or 'Details discussed verbally with the reporting manager.'}</p>
+</div>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>You are hereby advised to take immediate corrective action and ensure that such conduct is not repeated. Continued deviation may invite further disciplinary measures, including, but not limited to, suspension or termination as per company policy.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We believe in your potential and would encourage you to discuss any challenges or support you may need with your reporting manager or HR. Please acknowledge receipt of this letter.</p>
+""" + _letterhead_footer()
     elif template == "offer":
-        subject = "Job Offer - Celesta Glow Private Limited"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
-<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2><p style='font-size:11px;color:#666'>Kochi, Kerala, India | CIN: XXXXXXX | PAN: XXXXXXX</p></div>
-<h3 style='color:#3B5249;text-align:center'>OFFER LETTER</h3>
-<p>Date: {data.get('effective_date','')}</p>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>We are pleased to offer you the position of <b>{data.get('position','')}</b> at Celesta Glow Private Limited.</p>
-<table style='width:100%;border-collapse:collapse;margin:15px 0'>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Designation</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('position','')}</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Monthly CTC</b></td><td style='padding:8px;border:1px solid #ddd'>Rs.{data.get('salary',0)}</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Joining Date</b></td><td style='padding:8px;border:1px solid #ddd'>{data.get('joining_date','')}</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Work Hours</b></td><td style='padding:8px;border:1px solid #ddd'>9:30 AM - 6:00 PM (Mon-Sat)</td></tr>
-<tr><td style='padding:8px;border:1px solid #ddd;background:#f9f8f6'><b>Notice Period</b></td><td style='padding:8px;border:1px solid #ddd'>30 days</td></tr>
-</table>
-<p>This offer is valid for 7 days from the date of issue.</p>
-<p style='margin-top:30px'>Authorized Signatory<br><b>Celesta Glow Private Limited</b></p></div>"""
+        subject = f"Job Offer – {position} | {COMPANY['name']}"
+        ctc_annual = (int(salary) + int(incentive or 0)) * 12 if salary else 0
+        rows = [
+            ("Candidate Name", f"<b>{emp_name}</b>"),
+            ("Position Offered", f"<b>{position}</b>"),
+            ("Department", department),
+            ("Reporting To", reporting_to),
+            ("Date of Joining", joining_date),
+            ("Monthly Fixed Salary", f"₹ {salary:,}"),
+            ("Monthly Incentive (Variable)", f"₹ {incentive:,}" if incentive else "Performance-linked"),
+            ("Estimated Annual CTC", f"₹ {ctc_annual:,}" if ctc_annual else "As per role"),
+            ("Work Schedule", COMPANY['work_hours']),
+            ("Notice Period", COMPANY['notice_period']),
+            ("Probation", COMPANY['probation']),
+        ]
+        body = _letterhead("Letter of Offer") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Following our recent discussions and assessment of your candidature, we are delighted to extend an offer of employment with <b>{COMPANY['name']}</b>. We were impressed with your background and believe you will be a valuable addition to our team.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>The principal terms of our offer are summarised below:</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>What we offer beyond compensation:</b></p>
+<ul style='font-family:Georgia,serif;font-size:12.5px;line-height:1.8;padding-left:22px'>
+<li>Structured onboarding & training programme</li>
+<li>Performance reviews twice a year with clear growth pathways</li>
+<li>Paid leaves: {COMPANY['leave_policy']}</li>
+<li>Festival bonuses, employee discount on company products</li>
+<li>A respectful, collaborative and growth-oriented work culture</li>
+</ul>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>This offer is valid for <b>7 days</b> from the date of issue. Please confirm your acceptance by replying to <b>{COMPANY['email']}</b> or calling <b>{COMPANY['phone']}</b>. Upon acceptance, a formal Appointment Letter will be issued on your day of joining.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We look forward to welcoming you on board!</p>
+""" + _letterhead_footer(show_terms=True)
     elif template == "employment":
-        subject = "Employment Confirmation - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
-<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
-<h3 style='color:#3B5249;text-align:center'>EMPLOYMENT CONFIRMATION LETTER</h3>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>This is to confirm that you have been employed as <b>{data.get('position','')}</b> effective from <b>{data.get('joining_date','')}</b>.</p>
-<p>Your monthly salary is <b>Rs.{data.get('salary',0)}</b>. You are required to maintain standard work hours (9:30 AM - 6:00 PM) and adhere to company policies.</p>
-<p>Welcome to the team!</p>
-<p style='margin-top:30px'>HR Department<br><b>Celesta Glow Private Limited</b></p></div>"""
+        subject = f"Employment Confirmation – {COMPANY['name']}"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Department", department),
+            ("Date of Joining", joining_date),
+            ("Confirmation Date", effective_date if effective_date != '—' else datetime.now(timezone.utc).strftime('%d %B %Y')),
+            ("Monthly Salary", f"₹ {salary:,}"),
+            ("Employment Status", "<b style='color:#3B5249'>Confirmed (Permanent)</b>"),
+        ]
+        body = _letterhead("Employment Confirmation Letter") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We are pleased to confirm your employment with <b>{COMPANY['name']}</b> on a permanent basis, having successfully completed your probation period. Your performance, attitude and contribution during the probation have been highly commendable.</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>All terms and conditions of your initial appointment letter shall continue to apply, along with full eligibility for company benefits including paid leaves, festival bonuses, and the employee welfare schemes.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We look forward to your continued dedication and many more milestones together. Welcome to the permanent team!</p>
+""" + _letterhead_footer(show_terms=True)
     elif template == "agreement":
-        subject = "Employment Agreement - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
-<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
-<h3 style='color:#3B5249;text-align:center'>EMPLOYMENT AGREEMENT</h3>
-<p>This agreement is between Celesta Glow Private Limited ("Company") and <b>{emp_name}</b> ("Employee").</p>
-<p><b>1. POSITION:</b> {data.get('position','')}</p>
-<p><b>2. COMPENSATION:</b> Rs.{data.get('salary',0)} per month</p>
-<p><b>3. CONFIDENTIALITY:</b> Employee shall not disclose any proprietary information.</p>
-<p><b>4. NON-COMPETE:</b> During employment and 6 months after, employee shall not work with direct competitors.</p>
-<p><b>5. INTELLECTUAL PROPERTY:</b> All work created during employment belongs to the Company.</p>
-<p><b>6. NOTICE PERIOD:</b> 30 days from either party.</p>
-<p><b>7. WORK HOURS:</b> 9:30 AM - 6:00 PM, Monday to Saturday, with 30-minute lunch break.</p>
-<p style='margin-top:20px'>Employee Signature: _____________ &nbsp;&nbsp; Date: _____________</p>
-<p>Company Signature: _____________ &nbsp;&nbsp; Date: _____________</p>
-<p><b>Celesta Glow Private Limited</b></p></div>"""
+        subject = f"Employment Agreement & Code of Conduct – {COMPANY['name']}"
+        body = _letterhead("Employment Agreement") + f"""
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>This Employment Agreement (the "Agreement") is entered into on <b>{datetime.now(timezone.utc).strftime('%d %B %Y')}</b> between <b>{COMPANY['name']}</b>, having its registered office at {COMPANY['address_line1']}, {COMPANY['address_line2']} (hereinafter referred to as the "<b>Company</b>"), and <b>{emp_name}</b>, designated as <b>{position}</b> (hereinafter referred to as the "<b>Employee</b>").</p>
+{_details_table([
+    ("1. Position", position),
+    ("2. Compensation", f"₹ {salary:,} per month (gross)"),
+    ("3. Date of Joining", joining_date),
+    ("4. Work Hours", COMPANY['work_hours']),
+    ("5. Probation Period", COMPANY['probation']),
+    ("6. Notice Period", COMPANY['notice_period']),
+])}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7;margin-top:14px'><b>7. Confidentiality.</b> The Employee shall not, during or after the term of employment, disclose any proprietary or confidential information including customer lists, pricing, formulations, supplier data, or business strategy to any third party.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>8. Non-Compete.</b> During employment and for a period of 6 months thereafter, the Employee shall not directly or indirectly engage with a direct competitor in the same product category within Kerala.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>9. Intellectual Property.</b> All work, content, designs, formulations, scripts, customer data and code created during the course of employment shall remain the sole property of the Company.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>10. Code of Conduct.</b> The Employee shall maintain professional behaviour, respect colleagues and customers, abide by anti-harassment and anti-discrimination policies, and refrain from any activity that may bring disrepute to the Company.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>11. Termination.</b> Either party may terminate this Agreement by serving the notice period mentioned above. The Company reserves the right of summary termination in case of misconduct, fraud or breach of policy.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'><b>12. Governing Law.</b> This Agreement shall be governed by the laws of India and disputes, if any, shall be subject to the exclusive jurisdiction of courts at Calicut, Kerala.</p>
+<table style='width:100%;border:none;margin:36px 0 18px;font-family:Arial,sans-serif;font-size:12px'><tr>
+<td style='border:none;width:50%;text-align:left'>
+<div style='border-top:1px solid #2C3531;padding-top:6px;display:inline-block;min-width:200px'>
+<p style='margin:0;font-weight:600'>{emp_name}</p>
+<p style='margin:0;font-size:10px;color:#59615D'>(Employee)</p>
+<p style='margin:8px 0 0;font-size:10px'>Date: __________________</p>
+</div></td>
+<td style='border:none;width:50%;text-align:right'>
+<div style='border-top:1px solid #2C3531;padding-top:6px;display:inline-block;min-width:200px;text-align:left'>
+<p style='margin:0;font-weight:600'>For {COMPANY['name']}</p>
+<p style='margin:0;font-size:10px;color:#59615D'>(Authorized Signatory)</p>
+<p style='margin:8px 0 0;font-size:10px'>Date: __________________</p>
+</div></td>
+</tr></table>
+""" + _letterhead_footer()
     elif template == "relieving":
-        subject = "Relieving Letter - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
-<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2></div>
-<h3 style='color:#3B5249;text-align:center'>RELIEVING LETTER</h3>
-<p>Date: {data.get('effective_date','')}</p>
-<p>Dear <b>{emp_name}</b>,</p>
-<p>This is to certify that you have been relieved from your duties as <b>{data.get('position','')}</b> at Celesta Glow Private Limited effective <b>{data.get('effective_date','')}</b>.</p>
-<p>All company assets have been returned and your full and final settlement has been processed.</p>
-<p>We wish you all the best in your future endeavors.</p>
-<p style='margin-top:30px'>HR Department<br><b>Celesta Glow Private Limited</b></p></div>"""
+        subject = f"Relieving Letter – {COMPANY['name']}"
+        rows = [
+            ("Employee Name", f"<b>{emp_name}</b>"),
+            ("Designation", position),
+            ("Date of Joining", joining_date),
+            ("Last Working Day", effective_date),
+            ("Reason for Separation", reason if reason != '—' else "Resignation accepted"),
+        ]
+        body = _letterhead("Relieving Letter") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name}</b>,</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>This is to formally confirm that you have been relieved from your duties at <b>{COMPANY['name']}</b> with effect from the close of business on the date mentioned below. We acknowledge that you have completed all formalities including handover of duties, return of company property and clearance of dues.</p>
+{_details_table(rows)}
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>Your full & final settlement, including any pending salary, leave encashment and applicable statutory amounts, will be credited to your registered bank account within 30–45 working days from your last working day. Form 16 and other tax-related documents will be shared in due course.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.7'>We thank you for the contributions you have made during your tenure with us, and we wish you continued success and fulfilment in all your future endeavors.</p>
+""" + _letterhead_footer()
     elif template == "experience":
-        subject = "Experience Certificate - Celesta Glow"
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd'>
-<div style='text-align:center;border-bottom:2px solid #3B5249;padding:10px'><h2 style='color:#3B5249;margin:0'>CELESTA GLOW PRIVATE LIMITED</h2><p style='font-size:11px;color:#666'>Kochi, Kerala, India</p></div>
-<h3 style='color:#3B5249;text-align:center'>EXPERIENCE CERTIFICATE</h3>
-<p>To Whom It May Concern,</p>
-<p>This is to certify that <b>{emp_name}</b> was employed with Celesta Glow Private Limited as <b>{data.get('position','')}</b> from <b>{data.get('joining_date','')}</b> to <b>{data.get('effective_date','')}</b>.</p>
-<p>During their tenure, {emp_name} demonstrated excellent professional skills, dedication, and integrity. Their contributions were valuable to the organization.</p>
-<p>We wish them continued success in their career.</p>
-<p style='margin-top:30px'>Authorized Signatory<br><b>Celesta Glow Private Limited</b><br>Date: {date.today().isoformat()}</p></div>"""
+        subject = f"Experience Certificate – {emp_name} | {COMPANY['name']}"
+        body = _letterhead("Experience Certificate") + f"""
+<p style='font-family:Georgia,serif;font-size:13px;text-align:center;letter-spacing:1px;color:#59615D;margin:6px 0 22px'>To Whomsoever It May Concern</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.85'>This is to certify that <b>{emp_name}</b> was employed with <b>{COMPANY['name']}</b> as <b>{position}</b> from <b>{joining_date}</b> to <b>{effective_date}</b>.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.85'>During this period, {emp_name.split()[0] if emp_name else 'the employee'} was associated with our <b>{department}</b> department and was responsible for duties commensurate with the role. We found {emp_name.split()[0] if emp_name else 'the employee'} to be sincere, hardworking and a quick learner. Their conduct, punctuality and team spirit during the tenure was found to be satisfactory and professional.</p>
+<p style='font-family:Georgia,serif;font-size:13px;line-height:1.85'>We extend our best wishes for {('his' if data.get('gender','').lower()=='male' else 'her' if data.get('gender','').lower()=='female' else 'their')} future endeavors.</p>
+<p style='font-family:Georgia,serif;font-size:12px;color:#59615D;margin-top:24px;font-style:italic'>This certificate is issued upon request of the said employee.</p>
+""" + _letterhead_footer(signatory="Authorized Signatory · HR Department")
     else:
-        subject = data.get("subject", "Message from Celesta Glow HR")
-        body = f"""<div style='font-family:Arial;max-width:600px;margin:0 auto;padding:20px'>
-<h2 style='color:#3B5249'>Celesta Glow</h2>
-<p>Dear <b>{emp_name}</b>,</p>
-<div>{data.get('message','')}</div>
-<p>Regards,<br><b>Celesta Glow HR Team</b></p></div>"""
+        subject = data.get("subject", f"Communication from {COMPANY['name']}")
+        custom_msg = data.get('message', '')
+        # Convert plain newlines to <br> for nicer rendering
+        custom_msg_html = custom_msg.replace('\n', '<br>') if '<' not in custom_msg else custom_msg
+        body = _letterhead(subject if subject else "Official Communication") + f"""
+<p style='font-family:Georgia,serif;font-size:13px'>Dear <b>{emp_name or 'Team Member'}</b>,</p>
+<div style='font-family:Georgia,serif;font-size:13px;line-height:1.8;color:#2C3531;margin:10px 0 18px'>{custom_msg_html}</div>
+<p style='font-family:Georgia,serif;font-size:12.5px;line-height:1.7;color:#59615D'>For any queries or clarifications, feel free to write to us at <b>{COMPANY['email']}</b> or call <b>{COMPANY['phone']}</b>.</p>
+""" + _letterhead_footer()
     success = await send_email_async(to_email, subject, body)
     # Log communication
     comm = {"id": f"comm-{uuid.uuid4().hex[:8]}", "template": template, "to_email": to_email,
