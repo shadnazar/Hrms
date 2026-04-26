@@ -48,23 +48,30 @@ export default function DigitalMarketingDashboard() {
   const [editingCamp, setEditingCamp] = useState(null);
   const [campForm, setCampForm] = useState({
     name: "", platform: "meta", sub_platform: "facebook", ad_type: "image",
-    objective: "leads", audience: "", budget: 0, start_date: "", end_date: "", status: "running"
+    objective: "leads", audience: "", budget: 0, daily_budget: 0, weekly_budget: 0,
+    start_date: "", end_date: "", status: "running",
+    manager_id: "", manager_role: "", manager_name: ""
   });
+  const [allManagers, setAllManagers] = useState([]);
+  const [resultsCampaign, setResultsCampaign] = useState("");
+  const [resultsForm, setResultsForm] = useState({date:new Date().toISOString().slice(0,10),leads:0,impressions:0,messages:0,clicks:0,spend:0,conversions:0,notes:""});
 
   const [activeTab, setActiveTab] = useState("today");
 
   const fetchData = useCallback(async () => {
     try {
-      const [c, l, ov, pg] = await Promise.all([
+      const [c, l, ov, pg, mgrs] = await Promise.all([
         axios.get(`${API}/campaigns`).catch(() => ({ data: { campaigns: [] } })),
         axios.get(`${API}/campaign-leads`).catch(() => ({ data: { leads: [] } })),
         axios.get(`${API}/campaigns/overview`).catch(() => ({ data: { today: {}, week: {}, chart: [] } })),
         axios.get(`${API}/campaigns/by-platform`).catch(() => ({ data: { groups: [] } })),
+        axios.get(`${API}/all-managers`).catch(() => ({ data: { managers: [] } })),
       ]);
       setCampaigns(c.data.campaigns || []);
       setLeads(l.data.leads || []);
       setOverview(ov.data);
       setPlatformGroups(pg.data.groups || []);
+      setAllManagers(mgrs.data.managers || []);
     } catch (e) { console.error(e); }
     setLoading(false);
   }, []);
@@ -82,7 +89,7 @@ export default function DigitalMarketingDashboard() {
         toast.success("Created");
       }
       setShowCampaign(false); setEditingCamp(null);
-      setCampForm({ name: "", platform: "meta", sub_platform: "facebook", ad_type: "image", objective: "leads", audience: "", budget: 0, start_date: "", end_date: "", status: "running" });
+      setCampForm({ name: "", platform: "meta", sub_platform: "facebook", ad_type: "image", objective: "leads", audience: "", budget: 0, daily_budget: 0, weekly_budget: 0, start_date: "", end_date: "", status: "running", manager_id: "", manager_role: "", manager_name: "" });
       fetchData();
     } catch { toast.error("Failed"); }
   };
@@ -161,7 +168,7 @@ export default function DigitalMarketingDashboard() {
             <TabsTrigger value="today" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-today">📝 Today's Update</TabsTrigger>
             <TabsTrigger value="meta" className="rounded-full text-[11px] data-[state=active]:bg-blue-600 data-[state=active]:text-white px-3" data-testid="dm-tab-meta">📘 Meta ({metaCampaigns.length})</TabsTrigger>
             <TabsTrigger value="google" className="rounded-full text-[11px] data-[state=active]:bg-red-600 data-[state=active]:text-white px-3" data-testid="dm-tab-google">🔴 Google ({googleCampaigns.length})</TabsTrigger>
-            <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-leads">Leads ({leads.length})</TabsTrigger>
+            <TabsTrigger value="leads" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-leads">Results ({leads.length})</TabsTrigger>
             <TabsTrigger value="performance" className="rounded-full text-[11px] data-[state=active]:bg-[#3B5249] data-[state=active]:text-white px-3" data-testid="dm-tab-performance">📊 Performance</TabsTrigger>
           </TabsList>
 
@@ -269,28 +276,59 @@ export default function DigitalMarketingDashboard() {
             </div>
           </TabsContent>
 
-          {/* ===== LEADS ===== */}
+          {/* ===== RESULTS — campaign-centric daily numbers (no customer fields) ===== */}
           <TabsContent value="leads">
             <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-              <h3 className="font-heading text-lg font-medium mb-4">Captured Leads ({leads.length})</h3>
-              {leads.length === 0 ? (
-                <p className="text-center py-6 text-[#59615D] text-sm">No leads yet. Leads from campaigns will appear here.</p>
-              ) : (
-                <div className="space-y-2">
-                  {leads.map(l => (
-                    <div key={l.id} className="border border-[#E5E3DB] rounded-lg p-3 flex justify-between items-center" data-testid={`lead-${l.id}`}>
-                      <div>
-                        <p className="font-medium text-xs">{l.name} <Badge variant="outline" className="text-[8px] capitalize ml-1">{l.type}</Badge></p>
-                        <p className="text-[10px] text-[#59615D]">{l.phone} | Forwarded to: {l.department?.replace(/_/g, " ")}</p>
-                      </div>
-                      <Select value={l.status || 'new'} onValueChange={v => updateLeadStatus(l.id, v)}>
-                        <SelectTrigger className="h-7 w-28 text-[9px] rounded-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>{["new", "contacted", "converted", "rejected"].map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent>
-                      </Select>
-                    </div>
-                  ))}
+              <h3 className="font-heading text-lg font-medium mb-3">📊 Daily Results — Log Numbers per Campaign</h3>
+              <p className="text-[11px] text-[#59615D] mb-4">Select a campaign → enter today's numbers (spent, leads/objective achieved, messages, etc.). Manager assigned to campaign will be notified automatically.</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                <div>
+                  <Label className="text-xs">Campaign *</Label>
+                  <Select value={resultsCampaign} onValueChange={setResultsCampaign}>
+                    <SelectTrigger className="rounded-xl" data-testid="results-camp-select"><SelectValue placeholder="Select campaign" /></SelectTrigger>
+                    <SelectContent>
+                      {campaigns.map(c => (
+                        <SelectItem key={c.id} value={c.id}>{c.name} ({c.platform}{c.sub_platform ? `/${c.sub_platform.replace("_", " ")}` : ""}) — Obj: {c.objective}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
+                <div><Label className="text-xs">Date</Label><Input type="date" value={resultsForm.date} onChange={e=>setResultsForm(f=>({...f,date:e.target.value}))} className="rounded-xl" /></div>
+                <div><Label className="text-xs">Spend Today (Rs.)</Label><Input type="number" value={resultsForm.spend} onChange={e=>setResultsForm(f=>({...f,spend:e.target.value}))} className="rounded-xl" data-testid="results-spend"/></div>
+              </div>
+
+              {resultsCampaign && (() => {
+                const c = campaigns.find(x => x.id === resultsCampaign);
+                if (!c) return null;
+                return (
+                  <div className="bg-[#F9F8F6] rounded-xl p-3 mb-3 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    <div><p className="text-[9px] uppercase text-[#59615D]">Objective</p><p className="font-bold capitalize">{c.objective}</p></div>
+                    <div><p className="text-[9px] uppercase text-[#59615D]">Total Budget</p><p className="font-bold">Rs.{c.budget||0}</p></div>
+                    <div><p className="text-[9px] uppercase text-[#59615D]">Daily Budget</p><p className="font-bold">Rs.{c.daily_budget||0}</p></div>
+                    <div><p className="text-[9px] uppercase text-[#59615D]">Weekly Budget</p><p className="font-bold">Rs.{c.weekly_budget||0}</p></div>
+                    <div className="col-span-2 md:col-span-4"><p className="text-[9px] uppercase text-[#59615D]">Manager</p><p className="font-bold">{c.manager_name || "—"} {c.manager_role && <Badge variant="outline" className="text-[8px] ml-1 capitalize">{c.manager_role.replace(/_/g," ")}</Badge>}</p></div>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+                <div><Label className="text-xs">Leads / Objective Achieved</Label><Input type="number" value={resultsForm.leads} onChange={e=>setResultsForm(f=>({...f,leads:e.target.value}))} className="rounded-xl" data-testid="results-leads"/></div>
+                <div><Label className="text-xs">Impressions</Label><Input type="number" value={resultsForm.impressions} onChange={e=>setResultsForm(f=>({...f,impressions:e.target.value}))} className="rounded-xl"/></div>
+                <div><Label className="text-xs">Messages</Label><Input type="number" value={resultsForm.messages} onChange={e=>setResultsForm(f=>({...f,messages:e.target.value}))} className="rounded-xl"/></div>
+                <div><Label className="text-xs">Clicks</Label><Input type="number" value={resultsForm.clicks} onChange={e=>setResultsForm(f=>({...f,clicks:e.target.value}))} className="rounded-xl"/></div>
+                <div><Label className="text-xs">Conversions</Label><Input type="number" value={resultsForm.conversions} onChange={e=>setResultsForm(f=>({...f,conversions:e.target.value}))} className="rounded-xl"/></div>
+                <div className="md:col-span-3"><Label className="text-xs">Notes</Label><Input value={resultsForm.notes} onChange={e=>setResultsForm(f=>({...f,notes:e.target.value}))} className="rounded-xl"/></div>
+              </div>
+              <Button onClick={async()=>{
+                if (!resultsCampaign) return toast.error("Select a campaign");
+                try {
+                  await axios.post(`${API}/campaigns/${resultsCampaign}/daily-metrics`, resultsForm);
+                  toast.success("Results logged & manager notified");
+                  setResultsForm({date:new Date().toISOString().slice(0,10),leads:0,impressions:0,messages:0,clicks:0,spend:0,conversions:0,notes:""});
+                  fetchData();
+                } catch { toast.error("Failed"); }
+              }} className="rounded-full bg-[#3B5249] text-white" data-testid="results-submit">Save Today's Results</Button>
             </div>
           </TabsContent>
 

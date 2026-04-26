@@ -45,7 +45,6 @@ export default function SocialMediaDashboard() {
   const [calForm, setCalForm] = useState({title:"",platform:"instagram",content_type:"post",scheduled_date:"",notes:""});
   const [infForm, setInfForm] = useState({influencer_name:"",contact:"",platform:"instagram",followers:"",category:"beauty",barter_type:"",status:"pending",notes:""});
   const [assignments, setAssignments] = useState([]);
-  const [contentDevs, setContentDevs] = useState([]);
   const [showAsn, setShowAsn] = useState(false);
   const [asnForm, setAsnForm] = useState({title:"",description:"",content_type:"reel",platform:"instagram",script:"",brief:"",reference_links:"",assigned_to:"",assigned_to_name:"",priority:"medium",deadline:""});
 

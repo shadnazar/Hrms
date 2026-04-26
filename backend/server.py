@@ -1860,7 +1860,7 @@ async def execute_hard_reset(data: dict, current_user: dict = Depends(get_curren
 
 @api_router.delete("/users/{uid}")
 async def delete_user(uid: str, data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] != 'admin':
+    if current_user['role'] not in ['admin', 'hr_manager']:
         raise HTTPException(status_code=403)
     await check_delete_password(data.get("password", ""), current_user)
     if uid.startswith("admin"):
@@ -2563,6 +2563,21 @@ async def get_managers_for_forwarding(current_user: dict = Depends(get_current_u
     dms = await db.managers.find({}, {"_id": 0, "id": 1, "name": 1, "email": 1, "district": 1}).to_list(50)
     return {"sales_managers": sms, "district_managers": dms}
 
+# All managers across roles - for campaign-manager linking dropdown
+@api_router.get("/all-managers")
+async def get_all_managers(current_user: dict = Depends(get_current_user)):
+    out = []
+    role_collections = {
+        "hr_manager":"hr_managers","sales_manager":"sales_managers","district_manager":"managers",
+        "social_media_manager":"social_media_managers","finance_manager":"finance_managers",
+        "inventory_manager":"inventory_managers","digital_marketing_manager":"digital_marketing_managers",
+        "content_strategist":"content_strategists","assistant_sales_manager":"assistant_sales_managers",
+        "assistant_district_manager":"assistant_district_managers"}
+    for role, coll in role_collections.items():
+        users = await db[coll].find({}, {"_id":0,"id":1,"name":1,"email":1}).to_list(50)
+        for u in users: u["role"] = role; out.append(u)
+    return {"managers": out}
+
 # ----- HR Call Log (HR also makes calls — interviews, candidate followups, employee comms) -----
 @api_router.post("/hr/call-logs")
 async def add_hr_call_log(data: dict, current_user: dict = Depends(get_current_user)):
@@ -2814,11 +2829,16 @@ async def create_campaign(data: dict, current_user: dict = Depends(get_current_u
         raise HTTPException(status_code=403)
     camp = {"id": f"camp-{uuid.uuid4().hex[:8]}", "name": data.get("name",""), "manager": data.get("manager",""),
             "objective": data.get("objective","leads"), "budget": float(data.get("budget",0) or 0),
-            "platform": data.get("platform","meta"),  # meta | google | other
-            "sub_platform": data.get("sub_platform",""),  # facebook | instagram | whatsapp | google_search | google_display | youtube
-            "ad_type": data.get("ad_type",""),  # image | video | carousel | reel | story | search | display
+            "daily_budget": float(data.get("daily_budget",0) or 0),
+            "weekly_budget": float(data.get("weekly_budget",0) or 0),
+            "platform": data.get("platform","meta"),
+            "sub_platform": data.get("sub_platform",""),
+            "ad_type": data.get("ad_type",""),
             "audience": data.get("audience",""), "start_date": data.get("start_date",""),
             "end_date": data.get("end_date",""),
+            "manager_id": data.get("manager_id",""),
+            "manager_role": data.get("manager_role",""),
+            "manager_name": data.get("manager_name",""),
             "leads_count": 0, "impressions": 0, "messages": 0, "clicks": 0,
             "spend": 0, "conversions": 0, "leads_generated": 0, "website_purchases": 0,
             "status": data.get("status","running"),
@@ -3650,6 +3670,77 @@ async def get_leaderboard(role: str, month: str = "", year: str = "", current_us
         rows.append({**u, "orders": len(orders), "revenue": revenue, "commission": comm_total})
     rows.sort(key=lambda x: x['revenue'], reverse=True)
     return {"leaderboard": rows[:20]}
+
+# ----- HR: Generic add-employee (any role) -----
+@api_router.post("/hr/add-employee")
+async def hr_add_employee(data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin', 'hr_manager']: raise HTTPException(status_code=403)
+    role = data.get("role", "")
+    coll = ROLE_COLLECTIONS.get(role)
+    if not coll: raise HTTPException(status_code=400, detail=f"Invalid role: {role}")
+    email = (data.get("email","") or "").lower()
+    if not email or not data.get("name"): raise HTTPException(status_code=400, detail="Name & email required")
+    if await db[coll].find_one({"email": email}): raise HTTPException(status_code=400, detail="Email already exists")
+    pw = data.get("password") or "celesta123"
+    prefix_map = {"telecaller":"tc","agent":"ag","sales_manager":"sm","district_manager":"dm",
+                  "assistant_sales_manager":"asm","assistant_district_manager":"adm",
+                  "hr_manager":"hr","finance_manager":"fin","social_media_manager":"smm",
+                  "content_strategist":"cs","content_developer":"cd","inventory_manager":"inv",
+                  "digital_marketing_manager":"dmm","inhouse_telecaller":"ih"}
+    new_id = f"{prefix_map.get(role,'usr')}-{uuid.uuid4().hex[:6]}"
+    u = {"id": new_id, "email": email, "name": data.get("name"),
+         "phone": data.get("phone",""), "salary": float(data.get("salary", 0) or 0),
+         "dob": data.get("dob",""), "joining_date": data.get("joining_date", date.today().isoformat()),
+         "address": data.get("address",""), "designation": data.get("designation",""),
+         "password_hash": hash_password(pw),
+         "created_at": datetime.now(timezone.utc).isoformat(),
+         "created_by": current_user['id']}
+    for k in ("district","region","manager_id","assigned_to","sales_manager_id","district_manager_id"):
+        if k in data: u[k] = data[k]
+    await db[coll].insert_one(u); u.pop("_id", None); u.pop("password_hash", None)
+    await _notify(user_id=new_id, title="Welcome!", message=f"You have been added as {role.replace('_',' ')}. Email: {email} / Password: {pw}", ntype="success")
+    return {"user": u, "default_password": pw}
+
+# ----- DM: Campaign visibility for non-DMM managers -----
+@api_router.get("/campaigns/for-manager")
+async def campaigns_for_manager(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['hr_manager','social_media_manager','district_manager','sales_manager','admin','finance_manager']:
+        raise HTTPException(status_code=403)
+    if current_user['role'] == 'admin':
+        q = {}
+    else:
+        q = {"$or": [{"manager_id": current_user['id']}, {"manager_role": current_user['role']}]}
+    camps = await db.campaigns.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return {"campaigns": camps}
+
+# ----- Content Assignment: post-approval workflow -----
+@api_router.post("/content-assignments/{aid}/approve-to-post")
+async def approve_to_post(aid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] not in ['admin','social_media_manager','content_strategist']:
+        raise HTTPException(status_code=403)
+    asn = await db.content_assignments.find_one({"id": aid}, {"_id": 0})
+    if not asn: raise HTTPException(status_code=404)
+    update = {"status": "approved", "approved_at": datetime.now(timezone.utc).isoformat(),
+              "approval_notes": data.get("approval_notes","")}
+    await db.content_assignments.update_one({"id": aid}, {"$set": update})
+    await _notify(user_id=asn['assigned_to'], title="Approved — Ready to Post",
+                  message=f"{current_user.get('name','')} approved '{asn['title']}'. Please post and mark as posted.",
+                  ntype="success", link="/content-developer")
+    return {"message": "Approved for posting"}
+
+@api_router.post("/content-assignments/{aid}/mark-posted")
+async def mark_posted(aid: str, data: dict, current_user: dict = Depends(get_current_user)):
+    asn = await db.content_assignments.find_one({"id": aid}, {"_id": 0})
+    if not asn: raise HTTPException(status_code=404)
+    if current_user['role'] != 'admin' and asn['assigned_to'] != current_user['id']:
+        raise HTTPException(status_code=403)
+    update = {"status": "posted", "posted_at": datetime.now(timezone.utc).isoformat(),
+              "post_url": data.get("post_url",""), "post_notes": data.get("post_notes","")}
+    await db.content_assignments.update_one({"id": aid}, {"$set": update})
+    await _notify(user_id=asn['assigned_by'], title="Content Posted",
+                  message=f"'{asn['title']}' is live: {data.get('post_url','')}",
+                  ntype="success", link="/social-media")
+    return {"message": "Marked as posted"}
 
 # ----- CUSTOMER SEARCH -----
 @api_router.get("/customers/search")
