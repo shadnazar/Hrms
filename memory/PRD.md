@@ -17,6 +17,12 @@ React 18 + FastAPI + MongoDB + Emergent Object Storage + Gemini AI + SMTP
 - DM: 5% + 1% from Asst DM, SM: 5% + 1% from Asst SM
 - Asst DM: 3%, Asst SM: 3%
 
+## Iteration 11 (Feb 2026) — Latest
+- **JSX Compile Fix**: ContentDeveloperDashboard.js parse error at line 199 (mismatched `</Tabs></div>`) resolved by moving SMM Assignments TabsContent inside the parent `<Tabs>`.
+- **HR Employee Library**: Full Add/Edit/Delete on Employees tab with role-based create endpoint mapping, search/filter, and master-password (`XYCDF6F@123`) gated deletion via `axios.delete(url, {data:{password}})`.
+- **Performance**: Added MongoDB unique indexes on `id` + `email` for all 15 role collections + extra indexes on orders/leads/payroll/advances/attendance. Login latency now ~0.5s.
+- **Test Results**: Backend 100% (9/9 pytest in /app/backend/tests/test_iteration11_hr_smm_cd.py); Frontend 100% (Playwright end-to-end SMM→CD→submit→approve and HR Add/Edit/Delete flows).
+
 ## All Implemented Features (Phases 1-20)
 
 ### Phase 1-7: Foundation
