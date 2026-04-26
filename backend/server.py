@@ -314,18 +314,7 @@ async def login(data: dict):
             token = create_token(user["id"], email, role)
             ud = {k: v for k, v in user.items() if k != "password_hash"}
             ud["role"] = role
-            # Auto check-in on login
-            try:
-                today_iso = date.today().isoformat()
-                exists = await db.attendance.find_one({"user_id": user["id"], "date": today_iso})
-                if not exists:
-                    now_t = datetime.now(timezone.utc).strftime("%H:%M")
-                    await db.attendance.insert_one({"id": f"att-{uuid.uuid4().hex[:8]}",
-                        "user_id": user["id"], "user_name": user.get("name", ""), "user_role": role,
-                        "date": today_iso, "login_time": now_t, "logout_time": "",
-                        "status": "present", "hours_worked": 0, "marked_by": user["id"],
-                        "auto": True, "created_at": datetime.now(timezone.utc).isoformat()})
-            except Exception: pass
+            # Auto check-in disabled — only HR can mark attendance
             return {"token": token, "user": ud}
     raise HTTPException(status_code=401, detail="Invalid email or password")
 
@@ -2922,75 +2911,192 @@ async def mark_order_delivered_inv(oid: str, background_tasks: BackgroundTasks, 
     return {"message": "Order delivered, commissions credited"}
 
 # ==================== ATTENDANCE ====================
-@api_router.post("/attendance")
-async def mark_attendance(data: dict, current_user: dict = Depends(get_current_user)):
-    if current_user['role'] not in ['admin', 'hr_manager']:
-        raise HTTPException(status_code=403)
-    att = {"id": f"att-{uuid.uuid4().hex[:8]}", "user_id": data.get("user_id",""), "user_name": data.get("user_name",""),
-           "date": data.get("date", date.today().isoformat()), "login_time": data.get("login_time","09:30"),
-           "logout_time": data.get("logout_time","18:00"), "status": data.get("status","present"),
-           "hours_worked": 0, "marked_by": current_user['id'],
-           "created_at": datetime.now(timezone.utc).isoformat()}
-    # Calculate hours
+IST_OFFSET = timedelta(hours=5, minutes=30)
+def _ist_now():
+    """Current datetime in IST."""
+    return datetime.now(timezone.utc) + IST_OFFSET
+def _ist_today_iso():
+    return _ist_now().date().isoformat()
+def _hours_between(login: str, logout: str) -> float:
+    """Hours worked between two HH:MM strings (login deducts 30-min lunch)."""
+    if not login or not logout: return 0
     try:
         from datetime import datetime as dt2
-        login = dt2.strptime(att['login_time'], "%H:%M")
-        logout = dt2.strptime(att['logout_time'], "%H:%M")
-        att['hours_worked'] = round((logout - login).seconds / 3600, 2)
-    except: att['hours_worked'] = 8
-    await db.attendance.insert_one(att); att.pop("_id", None)
-    return {"attendance": att}
+        h1 = dt2.strptime(login, "%H:%M"); h2 = dt2.strptime(logout, "%H:%M")
+        diff = (h2 - h1).total_seconds() / 3600
+        if diff <= 0: return 0
+        # Deduct 30-min lunch if worked > 5h
+        if diff > 5: diff -= 0.5
+        return round(diff, 2)
+    except Exception:
+        return 0
+
+@api_router.post("/attendance")
+async def mark_attendance(data: dict, current_user: dict = Depends(get_current_user)):
+    """HR-only attendance marking. Idempotent per (user_id, date)."""
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403, detail="Only HR / Admin can mark attendance")
+    user_id = data.get("user_id", "")
+    att_date = data.get("date") or _ist_today_iso()
+    if not user_id: raise HTTPException(status_code=400, detail="user_id required")
+    status = data.get("status", "present")  # present | absent | half_day | leave
+    login_time = data.get("login_time", "") or ("09:30" if status in ("present", "half_day") else "")
+    logout_time = data.get("logout_time", "")
+
+    # 5:30 PM IST gate for logout_time updates
+    if logout_time:
+        ist_now = _ist_now()
+        cutoff = ist_now.replace(hour=17, minute=30, second=0, microsecond=0)
+        # Only enforce gate when marking TODAY's attendance
+        if att_date == _ist_today_iso() and ist_now < cutoff:
+            mins_left = int((cutoff - ist_now).total_seconds() / 60)
+            raise HTTPException(status_code=400,
+                detail=f"Logout time can only be set after 5:30 PM IST ({mins_left} min remaining)")
+
+    hours = _hours_between(login_time, logout_time) if login_time and logout_time else 0
+    record = {
+        "user_id": user_id,
+        "user_name": data.get("user_name", ""),
+        "user_role": data.get("user_role", ""),
+        "date": att_date,
+        "login_time": login_time,
+        "logout_time": logout_time,
+        "status": status,
+        "hours_worked": hours,
+        "marked_by": current_user['id'],
+        "marked_by_name": current_user.get('name', ''),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    existing = await db.attendance.find_one({"user_id": user_id, "date": att_date}, {"_id": 0})
+    if existing:
+        await db.attendance.update_one({"id": existing['id']}, {"$set": record})
+        record['id'] = existing['id']
+        record['created_at'] = existing.get('created_at', record['updated_at'])
+        return {"attendance": record, "message": "Attendance updated"}
+    record['id'] = f"att-{uuid.uuid4().hex[:8]}"
+    record['created_at'] = record['updated_at']
+    await db.attendance.insert_one(record); record.pop("_id", None)
+    return {"attendance": record, "message": "Attendance marked"}
 
 @api_router.get("/attendance")
-async def get_attendance(month: str = "", year: str = "", user_id: str = "", current_user: dict = Depends(get_current_user)):
+async def get_attendance(month: str = "", year: str = "", user_id: str = "", date_filter: str = "", current_user: dict = Depends(get_current_user)):
     if current_user['role'] not in ['admin', 'hr_manager']:
         raise HTTPException(status_code=403)
     query = {}
     if user_id: query["user_id"] = user_id
-    if month and year: query["date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
-    records = await db.attendance.find(query, {"_id": 0}).sort("date", -1).to_list(1000)
+    if date_filter: query["date"] = date_filter
+    elif month and year: query["date"] = {"$regex": f"^{year}-{month.zfill(2)}"}
+    records = await db.attendance.find(query, {"_id": 0}).sort("date", -1).to_list(2000)
     return {"records": records}
 
-# Self check-in/check-out for employees
+@api_router.get("/attendance/daily")
+async def get_attendance_daily(date_filter: str = "", current_user: dict = Depends(get_current_user)):
+    """One row per employee for a given date (defaults to today IST). Includes employees with no record."""
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    target = date_filter or _ist_today_iso()
+    # Gather all active employees across role collections (excluding admins)
+    employees = []
+    for role, coll in ROLE_COLLECTIONS.items():
+        if role == 'admin': continue
+        users = await db[coll].find({}, {"_id": 0, "id": 1, "name": 1, "email": 1}).to_list(500)
+        for u in users:
+            u['role'] = role
+            employees.append(u)
+    # Get existing attendance for target date
+    existing = await db.attendance.find({"date": target}, {"_id": 0}).to_list(1000)
+    by_uid = {r['user_id']: r for r in existing}
+    rows = []
+    for emp in employees:
+        rec = by_uid.get(emp['id'])
+        rows.append({
+            "user_id": emp['id'], "user_name": emp.get('name', ''),
+            "user_role": emp.get('role', ''), "user_email": emp.get('email', ''),
+            "date": target,
+            "login_time": rec.get('login_time', '') if rec else '',
+            "logout_time": rec.get('logout_time', '') if rec else '',
+            "status": rec.get('status', 'unmarked') if rec else 'unmarked',
+            "hours_worked": rec.get('hours_worked', 0) if rec else 0,
+            "marked_by_name": rec.get('marked_by_name', '') if rec else '',
+            "att_id": rec.get('id', '') if rec else ''
+        })
+    rows.sort(key=lambda r: (r['user_role'], r['user_name']))
+    # Compute IST gating info
+    ist_now = _ist_now()
+    cutoff = ist_now.replace(hour=17, minute=30, second=0, microsecond=0)
+    can_set_logout = ist_now >= cutoff or target != _ist_today_iso()
+    return {
+        "date": target,
+        "rows": rows,
+        "ist_now": ist_now.strftime("%H:%M"),
+        "can_set_logout": can_set_logout,
+        "logout_unlock_at": "17:30 IST",
+        "summary": {
+            "total": len(rows),
+            "present": len([r for r in rows if r['status'] == 'present']),
+            "half_day": len([r for r in rows if r['status'] == 'half_day']),
+            "leave": len([r for r in rows if r['status'] == 'leave']),
+            "absent": len([r for r in rows if r['status'] == 'absent']),
+            "unmarked": len([r for r in rows if r['status'] == 'unmarked']),
+        }
+    }
+
+@api_router.get("/attendance/monthly-summary")
+async def get_monthly_attendance_summary(month: str = "", year: str = "", current_user: dict = Depends(get_current_user)):
+    """Totals per employee for a given month: total hours worked + present/leave/absent days."""
+    if current_user['role'] not in ['admin', 'hr_manager']:
+        raise HTTPException(status_code=403)
+    ist = _ist_now()
+    m = month or str(ist.month)
+    y = year or str(ist.year)
+    prefix = f"{y}-{m.zfill(2)}"
+    records = await db.attendance.find({"date": {"$regex": f"^{prefix}"}}, {"_id": 0}).to_list(5000)
+    by_uid = {}
+    for r in records:
+        uid = r['user_id']
+        s = by_uid.setdefault(uid, {
+            "user_id": uid, "user_name": r.get('user_name', ''),
+            "user_role": r.get('user_role', ''),
+            "total_hours": 0, "present_days": 0, "half_days": 0,
+            "leave_days": 0, "absent_days": 0, "marked_days": 0
+        })
+        s['total_hours'] = round(s['total_hours'] + (r.get('hours_worked') or 0), 2)
+        s['marked_days'] += 1
+        st = r.get('status', '')
+        if st == 'present': s['present_days'] += 1
+        elif st == 'half_day': s['half_days'] += 1
+        elif st == 'leave': s['leave_days'] += 1
+        elif st == 'absent': s['absent_days'] += 1
+    # Include all employees (even with 0 records)
+    for role, coll in ROLE_COLLECTIONS.items():
+        if role == 'admin': continue
+        users = await db[coll].find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)
+        for u in users:
+            if u['id'] not in by_uid:
+                by_uid[u['id']] = {
+                    "user_id": u['id'], "user_name": u.get('name', ''),
+                    "user_role": role, "total_hours": 0, "present_days": 0,
+                    "half_days": 0, "leave_days": 0, "absent_days": 0, "marked_days": 0
+                }
+    summary = sorted(by_uid.values(), key=lambda x: (-x['total_hours'], x['user_name']))
+    return {"month": m, "year": y, "summary": summary,
+            "totals": {"total_hours": round(sum(s['total_hours'] for s in summary), 2),
+                       "total_present": sum(s['present_days'] for s in summary)}}
+
+# Self check-in/check-out — DEPRECATED. Returns 403 to enforce HR-only marking.
 @api_router.post("/attendance/check-in")
 async def attendance_check_in(current_user: dict = Depends(get_current_user)):
-    today = date.today().isoformat()
-    now_t = datetime.now(timezone.utc).strftime("%H:%M")
-    existing = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
-    if existing:
-        return {"attendance": existing, "message": "Already checked in"}
-    att = {"id": f"att-{uuid.uuid4().hex[:8]}", "user_id": current_user['id'],
-           "user_name": current_user.get('name',''), "user_role": current_user.get('role',''),
-           "date": today, "login_time": now_t, "logout_time": "",
-           "status": "present", "hours_worked": 0, "marked_by": current_user['id'],
-           "created_at": datetime.now(timezone.utc).isoformat()}
-    await db.attendance.insert_one(att); att.pop("_id", None)
-    return {"attendance": att, "message": "Checked in"}
+    raise HTTPException(status_code=403, detail="Self check-in disabled. HR will mark your attendance.")
 
 @api_router.post("/attendance/check-out")
 async def attendance_check_out(current_user: dict = Depends(get_current_user)):
-    today = date.today().isoformat()
-    now_t = datetime.now(timezone.utc).strftime("%H:%M")
-    existing = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
-    if not existing:
-        raise HTTPException(status_code=400, detail="Check-in required first")
-    hours = 8
-    try:
-        from datetime import datetime as dt2
-        login = dt2.strptime(existing.get('login_time','09:30'), "%H:%M")
-        logout = dt2.strptime(now_t, "%H:%M")
-        hours = round((logout - login).seconds / 3600, 2)
-    except Exception: pass
-    await db.attendance.update_one({"id": existing['id']},
-                                   {"$set": {"logout_time": now_t, "hours_worked": hours}})
-    existing['logout_time'] = now_t; existing['hours_worked'] = hours
-    return {"attendance": existing, "message": "Checked out"}
+    raise HTTPException(status_code=403, detail="Self check-out disabled. HR will update your logout time after 5:30 PM IST.")
 
 @api_router.get("/attendance/today")
 async def attendance_today(current_user: dict = Depends(get_current_user)):
-    today = date.today().isoformat()
+    today = _ist_today_iso()
     rec = await db.attendance.find_one({"user_id": current_user['id'], "date": today}, {"_id": 0})
-    return {"attendance": rec or None, "date": today}
+    return {"attendance": rec or None, "date": today, "ist_now": _ist_now().strftime("%H:%M")}
 
 # ==================== EMPLOYEE TASK SHEETS ====================
 @api_router.post("/employee-tasks")

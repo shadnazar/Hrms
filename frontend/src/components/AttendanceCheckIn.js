@@ -1,82 +1,53 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Clock, LogIn, LogOut as LogOutIcon } from "lucide-react";
+import { Clock } from "lucide-react";
 
 const API = "/api";
 
+/**
+ * Attendance is HR-only. Employees see today's read-only summary marked by HR.
+ */
 export default function AttendanceCheckIn() {
   const [att, setAtt] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [date, setDate] = useState("");
 
-  const fetchToday = async () => {
-    try {
-      const { data } = await axios.get(`${API}/attendance/today`);
-      setAtt(data.attendance);
-    } catch {}
-  };
-  useEffect(() => { fetchToday(); }, []);
-
-  const checkIn = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axios.post(`${API}/attendance/check-in`);
-      setAtt(data.attendance);
-      toast.success(data.message || "Checked in!");
-    } catch { toast.error("Check-in failed"); }
-    setLoading(false);
-  };
-
-  const checkOut = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axios.post(`${API}/attendance/check-out`);
-      setAtt(data.attendance);
-      toast.success("Checked out!");
-    } catch (e) { toast.error(e.response?.data?.detail || "Check-out failed"); }
-    setLoading(false);
-  };
+  useEffect(() => {
+    let mounted = true;
+    axios.get(`${API}/attendance/today`)
+      .then(({ data }) => { if (mounted) { setAtt(data.attendance); setDate(data.date); } })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   if (!att) {
     return (
-      <Button
-        size="sm"
-        onClick={checkIn}
-        disabled={loading}
-        data-testid="check-in-btn"
-        className="rounded-full bg-[#6B8E6B] hover:bg-[#7BA17B] text-white text-[11px] h-8 px-3"
+      <div
+        className="hidden md:flex items-center gap-1 text-[10px] text-[#A66E4E] px-2 py-1 rounded-full bg-[#F9F8F6] border border-[#E5E3DB]"
+        data-testid="attendance-pending"
+        title={`HR has not marked your attendance for ${date}`}
       >
-        <LogIn className="w-3 h-3 mr-1" />Check In
-      </Button>
-    );
-  }
-
-  if (!att.logout_time) {
-    return (
-      <div className="flex items-center gap-2" data-testid="checked-in-status">
-        <span className="text-[10px] text-[#6B8E6B] font-medium hidden sm:inline">
-          <Clock className="w-3 h-3 inline mr-0.5" />In: {att.login_time}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={checkOut}
-          disabled={loading}
-          data-testid="check-out-btn"
-          className="rounded-full border-[#A66E4E] text-[#A66E4E] text-[11px] h-8 px-3"
-        >
-          <LogOutIcon className="w-3 h-3 mr-1" />Check Out
-        </Button>
+        <Clock className="w-3 h-3" />
+        <span>Awaiting HR</span>
       </div>
     );
   }
 
+  const status = att.status || "—";
+  const color = status === "present" ? "text-[#6B8E6B]"
+    : status === "half_day" ? "text-[#D4A373]"
+    : status === "leave" ? "text-blue-600"
+    : status === "absent" ? "text-red-500"
+    : "text-[#59615D]";
+
   return (
-    <div className="flex items-center gap-1 text-[10px] text-[#59615D]" data-testid="attendance-done">
+    <div
+      className={`hidden md:flex items-center gap-1 text-[10px] px-2 py-1 rounded-full bg-[#F9F8F6] border border-[#E5E3DB] ${color}`}
+      data-testid="attendance-status"
+    >
       <Clock className="w-3 h-3" />
-      <span className="hidden sm:inline">{att.login_time} - {att.logout_time} ({att.hours_worked}h)</span>
-      <span className="sm:hidden">{att.hours_worked}h</span>
+      <span className="capitalize font-medium">{status.replace("_", " ")}</span>
+      {att.login_time && <span className="text-[#59615D]">· {att.login_time}{att.logout_time ? `–${att.logout_time}` : ""}</span>}
+      {att.hours_worked > 0 && <span className="text-[#59615D]">· {att.hours_worked}h</span>}
     </div>
   );
 }

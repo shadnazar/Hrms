@@ -33,6 +33,12 @@ export default function HRManagerDashboard() {
   const [advances, setAdvances] = useState([]);
   const [communications, setCommunications] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  // Daily attendance view (one row per employee)
+  const [attDate, setAttDate] = useState("");
+  const [dailyAtt, setDailyAtt] = useState({rows:[],summary:{},can_set_logout:false,ist_now:"",logout_unlock_at:"17:30 IST"});
+  const [monthlyAtt, setMonthlyAtt] = useState({summary:[],totals:{}});
+  const [editingLogout, setEditingLogout] = useState(null); // user_id whose logout time is being edited
+  const [logoutTimeInput, setLogoutTimeInput] = useState("");
   const [hiringCandidates, setHiringCandidates] = useState([]);
   const [employeeTasks, setEmployeeTasks] = useState([]);
   const [birthdays, setBirthdays] = useState({today:[],upcoming:[]});
@@ -119,6 +125,8 @@ export default function HRManagerDashboard() {
     setLoading(false);
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { fetchDailyAtt(attDate); }, [attDate, fetchDailyAtt]);
+  useEffect(() => { fetchMonthlyAtt(); }, [fetchMonthlyAtt]);
 
   const approveLeave = async (id, status) => { try { await axios.put(`${API}/leaves/${id}/approve`, { status }); toast.success("Updated"); fetchData(); } catch { toast.error("Failed"); } };
   const resolveComplaint = async (id) => { try { await axios.put(`${API}/complaints/${id}`, { status: "resolved" }); toast.success("Resolved"); fetchData(); } catch { toast.error("Failed"); } };
@@ -220,6 +228,44 @@ export default function HRManagerDashboard() {
       toast.success(`${emp.name} deleted`);
       fetchData();
     } catch (e) { toast.error(e.response?.data?.detail || "Delete failed"); }
+  };
+
+  // Attendance helpers
+  const fetchDailyAtt = useCallback(async (d) => {
+    try {
+      const url = d ? `${API}/attendance/daily?date_filter=${d}` : `${API}/attendance/daily`;
+      const { data } = await axios.get(url);
+      setDailyAtt(data);
+      if (!attDate && data.date) setAttDate(data.date);
+    } catch { setDailyAtt({rows:[],summary:{},can_set_logout:false,ist_now:""}); }
+  }, [attDate]);
+
+  const fetchMonthlyAtt = useCallback(async () => {
+    try {
+      const m = payrollMonth==="all" ? (new Date().getMonth()+1).toString() : payrollMonth;
+      const { data } = await axios.get(`${API}/attendance/monthly-summary?month=${m}&year=${payrollYear}`);
+      setMonthlyAtt(data);
+    } catch { setMonthlyAtt({summary:[],totals:{}}); }
+  }, [payrollMonth, payrollYear]);
+
+  const markAtt = async (row, status, extra={}) => {
+    const payload = {
+      user_id: row.user_id, user_name: row.user_name, user_role: row.user_role,
+      date: attDate, status,
+      login_time: extra.login_time !== undefined ? extra.login_time : (row.login_time || (status==='present' || status==='half_day' ? '09:30' : '')),
+      logout_time: extra.logout_time !== undefined ? extra.logout_time : (row.logout_time || '')
+    };
+    try {
+      await axios.post(`${API}/attendance`, payload);
+      toast.success("Marked");
+      fetchDailyAtt(attDate); fetchMonthlyAtt();
+    } catch (e) { toast.error(e.response?.data?.detail || "Failed"); }
+  };
+
+  const updateLogout = async (row) => {
+    if (!logoutTimeInput) return toast.error("Pick a logout time");
+    await markAtt(row, row.status === 'unmarked' ? 'present' : row.status, { logout_time: logoutTimeInput });
+    setEditingLogout(null); setLogoutTimeInput("");
   };
 
   const selectEmpForPayroll = (v) => {
@@ -375,20 +421,105 @@ export default function HRManagerDashboard() {
             ))}</div>}
           </div></TabsContent>
 
-          {/* ATTENDANCE */}
-          <TabsContent value="attendance"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
-            <div className="flex justify-between mb-4"><h3 className="font-heading text-lg font-medium">Attendance</h3>
-              <Button size="sm" className="rounded-full bg-[#3B5249] text-white text-xs" onClick={()=>{setAttForm({user_id:"",user_name:"",date:new Date().toISOString().slice(0,10),login_time:"09:30",logout_time:"18:00",status:"present"});setShowAttendance(true);}} data-testid="mark-attendance-btn"><Plus className="w-3 h-3 mr-1"/>Mark Attendance</Button></div>
-            {/* Today's Summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-testid="today-attendance-summary">
-              <div className="bg-green-50 border border-green-200 rounded-lg p-2 text-center"><p className="text-[9px] text-green-700 uppercase">Present Today</p><p className="font-heading text-lg font-bold text-green-800">{attendance.filter(a=>a.date===today&&a.status==='present').length}</p></div>
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2 text-center"><p className="text-[9px] text-yellow-700 uppercase">Half Day</p><p className="font-heading text-lg font-bold text-yellow-800">{attendance.filter(a=>a.date===today&&a.status==='half_day').length}</p></div>
-              <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-center"><p className="text-[9px] text-red-700 uppercase">Absent</p><p className="font-heading text-lg font-bold text-red-800">{(allUsers.length>0?allUsers:employees).filter(u=>u.role!=='admin').length - attendance.filter(a=>a.date===today).length}</p></div>
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-2 text-center"><p className="text-[9px] text-blue-700 uppercase">On Leave</p><p className="font-heading text-lg font-bold text-blue-800">{attendance.filter(a=>a.date===today&&a.status==='leave').length}</p></div>
+          {/* ATTENDANCE — HR-only, daily card grid + month totals (IST) */}
+          <TabsContent value="attendance"><div className="space-y-4">
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <div>
+                  <h3 className="font-heading text-lg font-medium">Daily Attendance</h3>
+                  <p className="text-[10px] text-[#59615D]">All marking is HR-only • IST {dailyAtt.ist_now || "—"} • Logout time unlocks at {dailyAtt.logout_unlock_at || "17:30 IST"} {!dailyAtt.can_set_logout && attDate === new Date().toISOString().slice(0,10) && <span className="text-[#A66E4E] font-medium">🔒 Locked</span>}{dailyAtt.can_set_logout && <span className="text-[#6B8E6B] font-medium">🔓 Unlocked</span>}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-[#59615D]">Date:</Label>
+                  <Input type="date" value={attDate} onChange={e=>setAttDate(e.target.value)} className="rounded-full h-8 text-xs w-36" data-testid="att-date-picker"/>
+                  <Button size="sm" variant="outline" className="rounded-full text-[10px] h-8" onClick={()=>setAttDate(new Date().toISOString().slice(0,10))}>Today</Button>
+                </div>
+              </div>
+              {/* Today summary */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4" data-testid="today-attendance-summary">
+                <div className="bg-green-50 border border-green-200 rounded-lg p-2 text-center"><p className="text-[9px] text-green-700 uppercase">Present</p><p className="font-heading text-lg font-bold text-green-800">{dailyAtt.summary?.present||0}</p></div>
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2 text-center"><p className="text-[9px] text-yellow-700 uppercase">Half Day</p><p className="font-heading text-lg font-bold text-yellow-800">{dailyAtt.summary?.half_day||0}</p></div>
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-2 text-center"><p className="text-[9px] text-blue-700 uppercase">On Leave</p><p className="font-heading text-lg font-bold text-blue-800">{dailyAtt.summary?.leave||0}</p></div>
+                <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-center"><p className="text-[9px] text-red-700 uppercase">Absent</p><p className="font-heading text-lg font-bold text-red-800">{dailyAtt.summary?.absent||0}</p></div>
+                <div className="bg-[#F9F8F6] border border-[#E5E3DB] rounded-lg p-2 text-center"><p className="text-[9px] text-[#59615D] uppercase">Unmarked</p><p className="font-heading text-lg font-bold text-[#A66E4E]">{dailyAtt.summary?.unmarked||0}</p></div>
+              </div>
+              {/* Daily card grid */}
+              {dailyAtt.rows?.length === 0 ? <p className="text-center py-8 text-[#59615D] text-sm">Loading employees…</p> :
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-testid="att-card-grid">
+                {dailyAtt.rows?.map(r => {
+                  const statusColors = {
+                    present: "bg-green-50 border-green-300 text-green-800",
+                    half_day: "bg-yellow-50 border-yellow-300 text-yellow-800",
+                    leave: "bg-blue-50 border-blue-300 text-blue-800",
+                    absent: "bg-red-50 border-red-300 text-red-800",
+                    unmarked: "bg-[#F9F8F6] border-[#E5E3DB] text-[#59615D]",
+                  };
+                  const cls = statusColors[r.status] || statusColors.unmarked;
+                  return (
+                    <div key={r.user_id} className={`rounded-xl border-2 p-3 transition-all ${cls}`} data-testid={`att-card-${r.user_id}`}>
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-heading font-medium text-sm truncate">{r.user_name}</p>
+                          <p className="text-[10px] capitalize opacity-75">{(r.user_role||"").replace(/_/g," ")}</p>
+                        </div>
+                        <Badge className="text-[9px] capitalize font-semibold border bg-white/60">{r.status.replace("_"," ")}</Badge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 text-center mb-2">
+                        <div className="bg-white/60 rounded p-1"><p className="text-[8px] uppercase">In</p><p className="text-xs font-semibold">{r.login_time||"—"}</p></div>
+                        <div className="bg-white/60 rounded p-1"><p className="text-[8px] uppercase">Out</p><p className="text-xs font-semibold">{r.logout_time||"—"}</p></div>
+                        <div className="bg-white/60 rounded p-1"><p className="text-[8px] uppercase">Hours</p><p className="text-xs font-semibold">{r.hours_worked||0}h</p></div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" className="rounded-full text-[9px] h-6 px-2 bg-green-600 hover:bg-green-700 text-white" onClick={()=>markAtt(r,'present',{login_time:'09:30'})} data-testid={`mark-present-${r.user_id}`}>Present</Button>
+                        <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 px-2" onClick={()=>markAtt(r,'half_day',{login_time:'09:30'})} data-testid={`mark-half-${r.user_id}`}>Half</Button>
+                        <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 px-2" onClick={()=>markAtt(r,'leave',{login_time:''})} data-testid={`mark-leave-${r.user_id}`}>Leave</Button>
+                        <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 px-2 text-red-600 border-red-200 hover:bg-red-50" onClick={()=>markAtt(r,'absent',{login_time:''})} data-testid={`mark-absent-${r.user_id}`}>Absent</Button>
+                      </div>
+                      {(r.status==='present'||r.status==='half_day') && (
+                        editingLogout === r.user_id ? (
+                          <div className="mt-2 flex items-center gap-1 bg-white/80 rounded-lg p-1.5">
+                            <Input type="time" value={logoutTimeInput} onChange={e=>setLogoutTimeInput(e.target.value)} className="rounded h-6 text-[10px] w-24" data-testid={`logout-input-${r.user_id}`}/>
+                            <Button size="sm" className="rounded-full text-[9px] h-6 px-2 bg-[#3B5249] text-white" onClick={()=>updateLogout(r)} data-testid={`logout-save-${r.user_id}`}>Save</Button>
+                            <Button size="sm" variant="ghost" className="text-[9px] h-6 px-2" onClick={()=>{setEditingLogout(null);setLogoutTimeInput("");}}>×</Button>
+                          </div>
+                        ) : (
+                          <Button size="sm" variant="outline" className="rounded-full text-[9px] h-6 px-2 mt-2 w-full" disabled={!dailyAtt.can_set_logout} onClick={()=>{setEditingLogout(r.user_id);setLogoutTimeInput(r.logout_time||'18:00');}} data-testid={`update-logout-${r.user_id}`} title={!dailyAtt.can_set_logout ? `Unlocks at ${dailyAtt.logout_unlock_at}` : "Set / update logout time"}>
+                            {dailyAtt.can_set_logout ? "🔓 " : "🔒 "}{r.logout_time ? "Update Logout" : "Set Logout"}
+                          </Button>
+                        )
+                      )}
+                      {r.marked_by_name && <p className="text-[8px] opacity-60 mt-1">Marked by: {r.marked_by_name}</p>}
+                    </div>
+                  );
+                })}
+              </div>}
             </div>
-            {attendance.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No records</p> :
-            <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Date","Login","Logout","Hours","Status"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
-            <tbody>{attendance.slice(0,50).map(a=>(<tr key={a.id} className="border-b border-[#E5E3DB]"><td className="p-2 font-medium">{a.user_name}</td><td className="p-2">{a.date}</td><td className="p-2">{a.login_time}</td><td className="p-2">{a.logout_time||'-'}</td><td className="p-2">{a.hours_worked||0}h</td><td className="p-2"><Badge className={`text-[8px] ${a.status==='present'?'bg-green-100 text-green-800':a.status==='half_day'?'bg-yellow-100 text-yellow-800':'bg-red-100 text-red-800'}`}>{a.status}</Badge></td></tr>))}</tbody></table></div>}
+
+            {/* MONTH SUMMARY */}
+            <div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
+              <div className="flex justify-between items-center mb-3 flex-wrap gap-2">
+                <div>
+                  <h3 className="font-heading text-lg font-medium">Monthly Total Hours</h3>
+                  <p className="text-[10px] text-[#59615D]">Filter by Month / Year above (top of page) • Total: <b>{monthlyAtt.totals?.total_hours||0}h</b> across all employees · {monthlyAtt.totals?.total_present||0} present-days</p>
+                </div>
+              </div>
+              {monthlyAtt.summary?.length === 0 ? <p className="text-center py-6 text-[#59615D] text-sm">No attendance records this month</p> :
+              <div className="overflow-x-auto"><table className="w-full text-xs" data-testid="monthly-att-table">
+                <thead><tr className="border-b bg-[#F9F8F6]">{["Employee","Role","Present","Half","Leave","Absent","Marked","Total Hours"].map(h=><th key={h} className="p-2 text-left text-[9px] uppercase">{h}</th>)}</tr></thead>
+                <tbody>{monthlyAtt.summary?.map(s=>(
+                  <tr key={s.user_id} className="border-b border-[#E5E3DB] hover:bg-[#F9F8F6]" data-testid={`month-att-${s.user_id}`}>
+                    <td className="p-2 font-medium">{s.user_name}</td>
+                    <td className="p-2 capitalize text-[10px]">{(s.user_role||"").replace(/_/g," ")}</td>
+                    <td className="p-2"><Badge className="bg-green-100 text-green-800 text-[8px]">{s.present_days}</Badge></td>
+                    <td className="p-2"><Badge className="bg-yellow-100 text-yellow-800 text-[8px]">{s.half_days}</Badge></td>
+                    <td className="p-2"><Badge className="bg-blue-100 text-blue-800 text-[8px]">{s.leave_days}</Badge></td>
+                    <td className="p-2"><Badge className="bg-red-100 text-red-800 text-[8px]">{s.absent_days}</Badge></td>
+                    <td className="p-2 text-[10px]">{s.marked_days}</td>
+                    <td className="p-2 font-heading font-semibold text-[#3B5249]">{s.total_hours}h</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>}
+            </div>
           </div></TabsContent>
 
           {/* HIRING — Full feature: add, edit, forward, hire/reject */}
