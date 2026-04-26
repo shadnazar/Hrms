@@ -64,7 +64,7 @@ export default function HRManagerDashboard() {
   const [docTemplate, setDocTemplate] = useState("");
   const [payrollForm, setPayrollForm] = useState({user_id:"",user_name:"",user_role:"",month:"",year:"",basic_salary:0,incentive:0,bonus:0,deductions:0,advance_deductions:0,commission:0,working_days:0,total_working_days:30});
   const [advForm, setAdvForm] = useState({user_id:"",user_name:"",user_role:"",amount:0,type:"advance",reason:"",method:"cash"});
-  const [emailForm, setEmailForm] = useState({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",salary:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:""});
+  const [emailForm, setEmailForm] = useState({template:"custom",to_email:"",emp_name:"",subject:"",message:"",position:"",department:"",reporting_to:"",salary:0,incentive:0,joining_date:"",old_salary:0,new_salary:0,effective_date:"",reason:"",details:"",gender:""});
   const [bulkForm, setBulkForm] = useState({subject:"",message:"",selected:[]});
   // Employee Library (Add/Edit/Delete)
   const [showAddEmp, setShowAddEmp] = useState(false);
@@ -473,19 +473,32 @@ export default function HRManagerDashboard() {
           {/* DOCUMENTS */}
           <TabsContent value="documents"><div className="bg-white rounded-xl border border-[#E5E3DB] p-5">
             <h3 className="font-heading text-lg font-medium mb-4">HR Document Templates</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-              {[{t:"welcome",l:"Welcome Letter",desc:"New employee welcome with company introduction, salary, joining date"},{t:"offer",l:"Offer Letter",desc:"Formal job offer with position, salary, benefits, terms"},{t:"employment",l:"Employment Letter",desc:"Official employment confirmation with terms and conditions"},{t:"agreement",l:"Agreement Letter",desc:"Work agreement with confidentiality, IP, non-compete clauses"},{t:"termination",l:"Termination Letter",desc:"Notice of termination with reason, effective date, settlement"},{t:"warning",l:"Warning Letter",desc:"Official warning with incident details, improvement required"},{t:"relieving",l:"Relieving Letter",desc:"Confirmation of relieving from duties, last working day"},{t:"experience",l:"Experience Certificate",desc:"Work experience certification with role, duration, performance"}].map(d=>(
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
+              {[
+                {t:"welcome",l:"Welcome / Appointment Letter",desc:"New employee welcome with company introduction, salary, joining date"},
+                {t:"offer",l:"Offer Letter",desc:"Formal job offer with position, salary, benefits, terms"},
+                {t:"employment",l:"Employment Confirmation",desc:"Official confirmation post probation completion"},
+                {t:"agreement",l:"Employment Agreement",desc:"Work agreement with confidentiality, IP, non-compete clauses"},
+                {t:"increment",l:"Increment / Salary Revision",desc:"Salary revision letter with old/new compensation details"},
+                {t:"warning",l:"Warning Letter",desc:"Official warning with incident details, improvement required"},
+                {t:"termination",l:"Termination Letter",desc:"Notice of termination with reason, effective date, settlement"},
+                {t:"relieving",l:"Relieving Letter",desc:"Confirmation of relieving from duties, last working day"},
+                {t:"experience",l:"Experience Certificate",desc:"Work experience certification with role, duration, performance"},
+                {t:"custom",l:"Custom Communication",desc:"Free-form letter on official letterhead"}
+              ].map(d=>(
                 <button key={d.t} onClick={()=>{setEmailForm(f=>({...f,template:d.t,to_email:"",emp_name:""}));setShowEmail(true);}} className="bg-[#F9F8F6] rounded-xl p-3 text-left hover:shadow-md transition-all border border-transparent hover:border-[#E5E3DB]" data-testid={`doc-${d.t}`}>
                   <FileText className="w-4 h-4 text-[#3B5249] mb-1"/><p className="text-[10px] font-medium">{d.l}</p><p className="text-[8px] text-[#59615D] mt-0.5">{d.desc}</p>
                 </button>
               ))}
             </div>
-            <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D]">
-              <p className="font-medium mb-1">Indian Standard Employment Terms (Auto-included):</p>
-              <p>Work Hours: 9:30 AM - 6:00 PM (30-min lunch break)</p>
-              <p>Notice Period: 30 days as per Indian labour law</p>
-              <p>Company: Celesta Glow Private Limited</p>
-              <p>PAN, GST, and company registration details on letterhead</p>
+            <div className="bg-[#F9F8F6] rounded-xl p-3 text-xs text-[#59615D] space-y-0.5">
+              <p className="font-medium mb-1 text-[#3B5249]">📄 All letters print on official Veegal Enterprises LLP letterhead with auto-included terms:</p>
+              <p>• <b>Work Hours:</b> 9:30 AM – 6:00 PM (Mon–Sat, 30-min lunch)</p>
+              <p>• <b>Weekly Off:</b> Sunday & 2nd / 4th Saturday</p>
+              <p>• <b>Probation:</b> 3 months · <b>Notice Period:</b> 30 days</p>
+              <p>• <b>Leave:</b> 12 CL + 12 SL + 12 EL per annum (pro-rata)</p>
+              <p>• <b>Company:</b> Veegal Enterprises LLP, Cherutti Road, Calicut, Kerala 673032</p>
+              <p>• <b>Contact:</b> +91 94461 25745 · manager@celestaglow.com</p>
             </div>
           </div></TabsContent>
 
@@ -644,16 +657,142 @@ export default function HRManagerDashboard() {
       </DialogContent></Dialog>
 
       {/* SEND EMAIL DIALOG */}
-      <Dialog open={showEmail} onOpenChange={setShowEmail}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle className="font-heading">Send Email</DialogTitle></DialogHeader>
+      <Dialog open={showEmail} onOpenChange={setShowEmail}><DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto" data-testid="send-email-dialog"><DialogHeader><DialogTitle className="font-heading">Send HR Letter / Email</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label className="text-xs">Template</Label><Select value={emailForm.template} onValueChange={v=>setEmailForm(f=>({...f,template:v}))}><SelectTrigger className="rounded-xl"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="welcome">Welcome Letter</SelectItem><SelectItem value="increment">Increment Letter</SelectItem><SelectItem value="warning">Warning</SelectItem><SelectItem value="termination">Termination</SelectItem><SelectItem value="custom">Custom</SelectItem></SelectContent></Select></div>
-          <div><Label className="text-xs">Employee</Label><Select onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);if(u)setEmailForm(f=>({...f,to_email:u.email||"",emp_name:u.name||"",salary:u.salary||0,old_salary:u.salary||0}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select employee"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.email})</SelectItem>)}</SelectContent></Select></div>
+          <div><Label className="text-xs">Template</Label>
+            <Select value={emailForm.template} onValueChange={v=>setEmailForm(f=>({...f,template:v}))}>
+              <SelectTrigger className="rounded-xl" data-testid="email-template-select"><SelectValue/></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="welcome">Welcome / Appointment Letter</SelectItem>
+                <SelectItem value="offer">Offer Letter</SelectItem>
+                <SelectItem value="employment">Employment Confirmation Letter</SelectItem>
+                <SelectItem value="agreement">Employment Agreement</SelectItem>
+                <SelectItem value="increment">Increment / Salary Revision Letter</SelectItem>
+                <SelectItem value="warning">Warning Letter</SelectItem>
+                <SelectItem value="termination">Termination Letter</SelectItem>
+                <SelectItem value="relieving">Relieving Letter</SelectItem>
+                <SelectItem value="experience">Experience Certificate</SelectItem>
+                <SelectItem value="custom">Custom Communication</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div><Label className="text-xs">Employee</Label><Select onValueChange={v=>{const u=(allUsers.length>0?allUsers:employees).find(x=>x.id===v);if(u)setEmailForm(f=>({...f,to_email:u.email||"",emp_name:u.name||"",salary:u.salary||0,old_salary:u.salary||0,incentive:u.incentive||0,position:(u.role||"").replace(/_/g," ")}));}}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select employee"/></SelectTrigger><SelectContent>{(allUsers.length>0?allUsers:employees).map(u=><SelectItem key={u.id} value={u.id}>{u.name} ({u.email})</SelectItem>)}</SelectContent></Select></div>
           <div><Label className="text-xs">To Email</Label><Input value={emailForm.to_email} onChange={e=>setEmailForm(f=>({...f,to_email:e.target.value}))} className="rounded-xl"/></div>
-          {emailForm.template==="welcome"&&<><div><Label className="text-xs">Position</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Salary</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Joining Date</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div></>}
-          {emailForm.template==="increment"&&<><div><Label className="text-xs">Old Salary</Label><Input type="number" value={emailForm.old_salary} onChange={e=>setEmailForm(f=>({...f,old_salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">New Salary</Label><Input type="number" value={emailForm.new_salary} onChange={e=>setEmailForm(f=>({...f,new_salary:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div></>}
-          {(emailForm.template==="warning"||emailForm.template==="termination")&&<><div><Label className="text-xs">Reason</Label><Input value={emailForm.reason} onChange={e=>setEmailForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>{emailForm.template==="warning"&&<div><Label className="text-xs">Details</Label><Textarea value={emailForm.details} onChange={e=>setEmailForm(f=>({...f,details:e.target.value}))} className="rounded-xl"/></div>}{emailForm.template==="termination"&&<div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>}</>}
-          {emailForm.template==="custom"&&<><div><Label className="text-xs">Subject</Label><Input value={emailForm.subject} onChange={e=>setEmailForm(f=>({...f,subject:e.target.value}))} className="rounded-xl"/></div><div><Label className="text-xs">Message</Label><Textarea value={emailForm.message} onChange={e=>setEmailForm(f=>({...f,message:e.target.value}))} className="rounded-xl min-h-[100px]"/></div></>}
-          <Button onClick={handleSendEmail} className="w-full rounded-full bg-[#3B5249] text-white"><Mail className="w-4 h-4 mr-1"/>Send Email</Button>
+          <div><Label className="text-xs">Employee Name</Label><Input value={emailForm.emp_name} onChange={e=>setEmailForm(f=>({...f,emp_name:e.target.value}))} className="rounded-xl"/></div>
+
+          {/* WELCOME / APPOINTMENT LETTER */}
+          {emailForm.template==="welcome" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Designation / Position</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Department</Label><Input placeholder="Sales / HR / Operations" value={emailForm.department} onChange={e=>setEmailForm(f=>({...f,department:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Reporting To</Label><Input placeholder="Manager name / role" value={emailForm.reporting_to} onChange={e=>setEmailForm(f=>({...f,reporting_to:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Joining Date</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Monthly Salary (₹)</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Monthly Incentive (₹)</Label><Input type="number" value={emailForm.incentive} onChange={e=>setEmailForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+          </>}
+
+          {/* OFFER LETTER */}
+          {emailForm.template==="offer" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Position Offered</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Department</Label><Input value={emailForm.department} onChange={e=>setEmailForm(f=>({...f,department:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Reporting To</Label><Input value={emailForm.reporting_to} onChange={e=>setEmailForm(f=>({...f,reporting_to:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Joining Date</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Monthly Salary (₹)</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Monthly Incentive (₹)</Label><Input type="number" value={emailForm.incentive} onChange={e=>setEmailForm(f=>({...f,incentive:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div><Label className="text-xs">Letter Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+          </>}
+
+          {/* EMPLOYMENT CONFIRMATION */}
+          {emailForm.template==="employment" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Department</Label><Input value={emailForm.department} onChange={e=>setEmailForm(f=>({...f,department:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Date of Joining</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Confirmation Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div><Label className="text-xs">Monthly Salary (₹)</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+          </>}
+
+          {/* EMPLOYMENT AGREEMENT */}
+          {emailForm.template==="agreement" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Position</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Joining Date</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div><Label className="text-xs">Monthly Salary (₹)</Label><Input type="number" value={emailForm.salary} onChange={e=>setEmailForm(f=>({...f,salary:e.target.value}))} className="rounded-xl"/></div>
+            <p className="text-[10px] text-[#A66E4E]">Agreement includes confidentiality, non-compete, IP, code of conduct, governing law (Calicut, Kerala) — all auto-populated.</p>
+          </>}
+
+          {/* INCREMENT / SALARY REVISION */}
+          {emailForm.template==="increment" && <>
+            <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Old Salary (₹)</Label><Input type="number" value={emailForm.old_salary} onChange={e=>setEmailForm(f=>({...f,old_salary:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">New Salary (₹)</Label><Input type="number" value={emailForm.new_salary} onChange={e=>setEmailForm(f=>({...f,new_salary:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+          </>}
+
+          {/* WARNING */}
+          {emailForm.template==="warning" && <>
+            <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Subject of Warning (Reason)</Label><Input value={emailForm.reason} onChange={e=>setEmailForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Incident Details</Label><Textarea value={emailForm.details} onChange={e=>setEmailForm(f=>({...f,details:e.target.value}))} className="rounded-xl min-h-[80px]"/></div>
+          </>}
+
+          {/* TERMINATION */}
+          {emailForm.template==="termination" && <>
+            <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Reason</Label><Input value={emailForm.reason} onChange={e=>setEmailForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Effective Date</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+          </>}
+
+          {/* RELIEVING */}
+          {emailForm.template==="relieving" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Date of Joining</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Last Working Day</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Reason for Separation</Label><Input placeholder="Resignation accepted" value={emailForm.reason} onChange={e=>setEmailForm(f=>({...f,reason:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+          </>}
+
+          {/* EXPERIENCE CERTIFICATE */}
+          {emailForm.template==="experience" && <>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Designation</Label><Input value={emailForm.position} onChange={e=>setEmailForm(f=>({...f,position:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Department</Label><Input value={emailForm.department} onChange={e=>setEmailForm(f=>({...f,department:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label className="text-xs">Date of Joining</Label><Input type="date" value={emailForm.joining_date} onChange={e=>setEmailForm(f=>({...f,joining_date:e.target.value}))} className="rounded-xl"/></div>
+              <div><Label className="text-xs">Last Working Day</Label><Input type="date" value={emailForm.effective_date} onChange={e=>setEmailForm(f=>({...f,effective_date:e.target.value}))} className="rounded-xl"/></div>
+            </div>
+            <div><Label className="text-xs">Gender (for pronouns)</Label><Select value={emailForm.gender} onValueChange={v=>setEmailForm(f=>({...f,gender:v}))}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent><SelectItem value="male">Male (he/him)</SelectItem><SelectItem value="female">Female (she/her)</SelectItem><SelectItem value="other">Prefer not to say (they/them)</SelectItem></SelectContent></Select></div>
+          </>}
+
+          {/* CUSTOM */}
+          {emailForm.template==="custom" && <>
+            <div><Label className="text-xs">Subject</Label><Input value={emailForm.subject} onChange={e=>setEmailForm(f=>({...f,subject:e.target.value}))} className="rounded-xl"/></div>
+            <div><Label className="text-xs">Message</Label><Textarea value={emailForm.message} onChange={e=>setEmailForm(f=>({...f,message:e.target.value}))} className="rounded-xl min-h-[120px]" placeholder="Type your message here..."/></div>
+          </>}
+
+          <p className="text-[10px] text-[#3B5249] bg-[#F9F8F6] p-2 rounded-lg">📄 Letter is generated on official Celesta Glow letterhead — Veegal Enterprises LLP, Cherutti Road, Calicut, Kerala 673032 · 📞 +91 94461 25745 · ✉ manager@celestaglow.com</p>
+          <Button onClick={handleSendEmail} className="w-full rounded-full bg-[#3B5249] text-white" data-testid="send-email-btn"><Mail className="w-4 h-4 mr-1"/>Send {emailForm.template==="custom"?"Email":"Letter"}</Button>
         </div>
       </DialogContent></Dialog>
 
