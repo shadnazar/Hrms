@@ -260,26 +260,28 @@ async def seed_database():
     for coll_name, users in SEED_USERS.items():
         for ud in users:
             u = {**ud}
-            if not await db[coll_name].find_one({"email": u["email"]}):
+            email = u["email"]
+            # Skip re-seeding any user that was explicitly deleted
+            tomb = await db.deleted_seed_emails.find_one({"email": email})
+            if tomb:
+                continue
+            existing = await db[coll_name].find_one({"email": email})
+            if not existing:
                 pw = u.pop("password")
                 u["password_hash"] = hash_password(pw)
                 u["created_at"] = datetime.now(timezone.utc).isoformat()
                 await db[coll_name].insert_one(u)
-                logger.info(f"Seeded {coll_name}: {u['email']}")
+                logger.info(f"Seeded {coll_name}: {email}")
             else:
-                pw = u.get("password")
-                if pw:
-                    ex = await db[coll_name].find_one({"email": u["email"]})
-                    if ex and not verify_password(pw, ex.get("password_hash", "")):
-                        await db[coll_name].update_one({"email": u["email"]}, {"$set": {"password_hash": hash_password(pw)}})
-                # Update phone if present in seed but missing in DB
+                # IMPORTANT: never overwrite password — the user / admin may have changed it.
+                # Only fill in missing optional fields like phone / salary / incentive.
+                u.pop("password", None)
                 if u.get("phone"):
-                    await db[coll_name].update_one({"email": u["email"], "phone": {"$in": [None, ""]}}, {"$set": {"phone": u["phone"]}}, upsert=False)
-                    await db[coll_name].update_one({"email": u["email"], "phone": {"$exists": False}}, {"$set": {"phone": u["phone"]}}, upsert=False)
-                # Update salary/incentive if present in seed but missing in DB
+                    await db[coll_name].update_one({"email": email, "phone": {"$in": [None, ""]}}, {"$set": {"phone": u["phone"]}}, upsert=False)
+                    await db[coll_name].update_one({"email": email, "phone": {"$exists": False}}, {"$set": {"phone": u["phone"]}}, upsert=False)
                 for fld in ["salary", "incentive"]:
                     if u.get(fld) is not None:
-                        await db[coll_name].update_one({"email": u["email"], fld: {"$exists": False}}, {"$set": {fld: u[fld]}}, upsert=False)
+                        await db[coll_name].update_one({"email": email, fld: {"$exists": False}}, {"$set": {fld: u[fld]}}, upsert=False)
     for idx in [("leads","assigned_to"),("leads","status"),("leads","phone_number"),("orders","created_by"),("orders","status"),("commissions","user_id"),("fund_requests","requested_by"),("expenses","status"),("payroll","user_id"),("tasks","assigned_to"),("audit_logs","timestamp"),("influencers","assigned_to"),("content_briefs","assigned_to"),("leaves","user_id"),("complaints","user_id")]:
         await db[idx[0]].create_index(idx[1])
     logger.info("Database seeded")
@@ -888,6 +890,8 @@ def _create_user_factory(coll_name, id_prefix, default_pw, extra_fields=None):
         if extra_fields:
             for k,v in extra_fields.items(): u[k] = data.get(k, v)
         await db[coll_name].insert_one(u); u.pop("_id",None); u.pop("password_hash",None)
+        # If this email was previously tombstoned, clear the tombstone (user is being re-added intentionally)
+        await db.deleted_seed_emails.delete_one({"email": email})
         # Send welcome email
         if SMTP_EMAIL and SMTP_PASSWORD:
             try:
@@ -1956,14 +1960,25 @@ async def delete_user(uid: str, data: dict, current_user: dict = Depends(get_cur
     if uid.startswith("admin"):
         raise HTTPException(status_code=400, detail="Cannot delete admin accounts")
     deleted = False
+    deleted_email = None
     for coll_name in ROLE_COLLECTIONS.values():
-        result = await db[coll_name].delete_one({"id": uid})
-        if result.deleted_count > 0:
+        existing = await db[coll_name].find_one({"id": uid}, {"_id": 0, "email": 1})
+        if existing:
+            deleted_email = (existing.get("email") or "").lower()
+            await db[coll_name].delete_one({"id": uid})
             deleted = True
             break
     if not deleted:
         raise HTTPException(status_code=404, detail="User not found")
-    await log_audit("delete_user", "user", uid, current_user['id'], current_user.get('name', ''), f"Deleted user {uid}")
+    # Tombstone — prevents re-seeding on next backend restart
+    if deleted_email:
+        await db.deleted_seed_emails.update_one(
+            {"email": deleted_email},
+            {"$set": {"email": deleted_email, "deleted_at": datetime.now(timezone.utc).isoformat(),
+                      "deleted_by": current_user['id'], "deleted_by_name": current_user.get('name', '')}},
+            upsert=True
+        )
+    await log_audit("delete_user", "user", uid, current_user['id'], current_user.get('name', ''), f"Deleted user {uid} ({deleted_email})")
     return {"message": f"User {uid} deleted"}
 
 
